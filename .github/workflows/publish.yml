@@ -3,6 +3,12 @@ name: Publish to npm
 on:
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (e.g. 4.0.0 or major/minor/patch). Empty = automatic from commits.'
+        required: false
+        type: string
 
 jobs:
   publish:
@@ -33,8 +39,9 @@ jobs:
         run: yarn prepare
 
       - name: Release
-        run: yarn release --ci
+        run: yarn release --ci $RELEASE_VERSION
         env:
+          RELEASE_VERSION: ${{ inputs.version }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           NPM_CONFIG_PROVENANCE: true
