@@ -72,6 +72,45 @@ const App = () => {
 };
 ```
 
+## Observer
+
+`Observer`는 훅을 직접 호출할 수 없는 위치에서 컴포넌트로 감싸 사용하는 `useInViewPort` 래퍼입니다. 단일 child를 그대로 반환하며(`React.Children.only`로 강제), 두 개의 콜백을 받습니다.
+
+- `onInViewPort: () => T` (필수): 아이템이 뷰포트에 들어올 때 실행됩니다.
+- `onOutOfViewPort?: (value: T) => void` (선택): 아이템이 뷰포트를 벗어날 때 실행되며, 같은 진입/이탈 사이클에서 `onInViewPort`가 반환한 값을 인자로 받습니다. 제네릭 `T`로 두 시그니처가 연결됩니다. 예를 들어 `onInViewPort={() => Date.now()}`이면 `onOutOfViewPort`의 인자는 `number`로 추론됩니다.
+
+```js
+import { FlatList, View } from 'react-native';
+import { observe, Observer } from 'react-native-observable-list';
+
+const ObservableFlatList = observe(FlatList);
+
+const data = Array.from({ length: 100 }, (_, i) => i);
+
+const App = () => {
+  return (
+    <ObservableFlatList
+      data={data}
+      renderItem={({ item }) => (
+        <Observer
+          onInViewPort={() => Date.now()} // 진입 시 실행
+          onOutOfViewPort={(enteredAt) => {
+            // 이탈 시 진입 때 반환한 값과 함께 실행
+            console.log(`${item} was visible for ${Date.now() - enteredAt}ms`);
+          }}
+        >
+          <View style={{ height: 100 }} />
+        </Observer>
+      )}
+    />
+  );
+};
+```
+
+내부적으로 `Observer`는 두 콜백을 ref에 보관하고 `useInViewPort(wrapper, [])`로 안정된 래퍼 하나만 등록합니다. `deps`가 `[]`로 고정되어 있으므로 리렌더로 콜백 prop identity가 바뀌어도 재등록(교체)이 일어나지 않습니다. 실행 시점은 오직 뷰포트 진입/이탈 이벤트가 결정하고, 실행 시점에는 항상 최신 콜백이 사용됩니다. 진입 시 반환된 값은 사이클 단위로 캡처되어 이탈 시 최신 `onOutOfViewPort`에 전달됩니다.
+
+즉 `useInViewPort`의 `deps`가 [`useEffect`와 다르게 동작](#사용법)하는 것(변경 시 실행이 아니라 교체)에서 한 걸음 더 나아가, `Observer`는 관리할 `deps` 자체가 없는 형태입니다.
+
 ## 예제
 
 의존성 설치

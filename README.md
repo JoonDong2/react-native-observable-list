@@ -72,6 +72,45 @@ const App = () => {
 };
 ```
 
+## Observer
+
+`Observer` is a component wrapper around `useInViewPort` for places where you cannot call the hook directly. It renders its single child as-is (enforced with `React.Children.only`) and takes two callbacks.
+
+- `onInViewPort: () => T` (required): runs when the item enters the viewport.
+- `onOutOfViewPort?: (value: T) => void` (optional): runs when the item leaves the viewport, receiving the value returned by `onInViewPort` in the same enter/leave cycle. The generic `T` links the two signatures — e.g. with `onInViewPort={() => Date.now()}`, the argument of `onOutOfViewPort` is inferred as `number`.
+
+```js
+import { FlatList, View } from 'react-native';
+import { observe, Observer } from 'react-native-observable-list';
+
+const ObservableFlatList = observe(FlatList);
+
+const data = Array.from({ length: 100 }, (_, i) => i);
+
+const App = () => {
+  return (
+    <ObservableFlatList
+      data={data}
+      renderItem={({ item }) => (
+        <Observer
+          onInViewPort={() => Date.now()} // runs on enter
+          onOutOfViewPort={(enteredAt) => {
+            // runs on leave with the value returned on enter
+            console.log(`${item} was visible for ${Date.now() - enteredAt}ms`);
+          }}
+        >
+          <View style={{ height: 100 }} />
+        </Observer>
+      )}
+    />
+  );
+};
+```
+
+Internally, `Observer` keeps both callbacks in refs and registers a single stable wrapper with `useInViewPort(wrapper, [])`. Because `deps` is fixed to `[]`, changing the callback prop identities on re-render never re-registers (replaces) the callback — execution timing is decided by viewport enter/leave events only, and the latest callbacks are always the ones executed. The value returned on enter is captured per cycle and handed to the latest `onOutOfViewPort` on leave.
+
+So while the `deps` of `useInViewPort` [work differently from `useEffect`](#usage) (replace on change, never execute), `Observer` goes one step further: there are no `deps` to manage at all.
+
 ## Examples
 
 install dependencies
