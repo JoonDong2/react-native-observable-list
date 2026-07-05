@@ -44,6 +44,36 @@ export const removeCallback = (
   }
 };
 
+/**
+ * Swaps a registered callback with a new one in place, preserving its
+ * execution state: a pending callback stays pending, and an already-executed
+ * callback keeps its stored clean. Returns false when the old callback is not
+ * registered anymore.
+ */
+export const replaceCallback = (
+  store: Store,
+  itemKey: any,
+  oldCallback: Callback,
+  newCallback: Callback
+): boolean => {
+  const callbacks = store.callbacksMap.current?.get(itemKey);
+  if (callbacks?.has(oldCallback)) {
+    callbacks.delete(oldCallback);
+    callbacks.add(newCallback);
+    return true;
+  }
+
+  const cleansWithCallback = store.cleansMap.current?.get(itemKey);
+  if (cleansWithCallback?.has(oldCallback)) {
+    const clean = cleansWithCallback.get(oldCallback);
+    cleansWithCallback.delete(oldCallback);
+    cleansWithCallback.set(newCallback, clean);
+    return true;
+  }
+
+  return false;
+};
+
 const removeCallbacks = (store: Store, itemKey: any) => {
   if (!store.callbacksMap.current) return;
   store.callbacksMap.current.delete(itemKey);

@@ -32,6 +32,8 @@ npm install react-native-observable-list
 
 아이템 내부 어디에서든 `useInViewPort` 훅을 사용해 아이템이 뷰포트에 들어오거나 나갈 때 실행될 이벤트 핸들러를 등록할 수 있습니다.
 
+`useInViewPort`와 `useIsFirst`의 선택적 `deps` 배열은 `useEffect`의 의존성 배열과 다르게 동작합니다. `deps`가 변경되면 콜백이 실행되는 것이 아니라 재등록됩니다. 등록된 콜백이 최신 값을 캡처한 새 콜백으로 교체될 뿐이고, 실행 시점은 여전히 뷰포트 진입/이탈 이벤트가 결정합니다.
+
 `observe`로 새로 만들어진 컴포넌트에는 `observeEnabled`(선택, 기본값 true) 속성이 추가됩니다.
 
 > `$$enabled`는 deprecated 되었습니다. `observeEnabled`가 설정되지 않은 경우 fallback으로 여전히 동작하지만, 향후 메이저 릴리스에서 제거될 예정입니다.

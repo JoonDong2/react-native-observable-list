@@ -32,6 +32,8 @@ npm install react-native-observable-list
 
 You can use the `useInViewPort` hook anywhere within the item to register an event handler that will trigger when the item enters or leaves the viewport.
 
+The optional `deps` array of `useInViewPort` and `useIsFirst` does not work like `useEffect` dependencies. When `deps` change, the callback is not executed but re-registered: the registered callback is simply replaced with a new one that captures the latest values, and execution is still driven by viewport enter/leave events.
+
 The newly created component with `observe` will have an `observeEnabled` (optional, default is true) property.
 
 > `$$enabled` is deprecated. It still works as a fallback when `observeEnabled` is not set, but it will be removed in a future major release.

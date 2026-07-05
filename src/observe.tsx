@@ -12,26 +12,41 @@ import {
   consumeCleans,
   removeCallback,
   removeClean,
+  replaceCallback,
   useStore,
   type Store,
 } from './store';
-import type { Callback, Clean, OnViewableItemsChanged } from './types';
+import type { Callback, OnViewableItemsChanged } from './types';
 import { isFunction, parallelize } from './utils';
 
 const ConfigurationContext = createContext<{ enabled?: boolean }>({
   enabled: true,
 });
 
+type CancelRemove = (() => void) | undefined;
+
 const CallbacksContext = createContext<{
   addInViewPortCallback: (key: any, callback: Callback) => void;
-  removeInViewPortCallback: (key: any, clean: Clean) => void;
+  removeInViewPortCallback: (key: any, callback: Callback) => CancelRemove;
+  replaceInViewPortCallback: (
+    key: any,
+    oldCallback: Callback,
+    newCallback: Callback
+  ) => void;
   addIsFirstCallback: (key: any, callback: Callback) => void;
-  removeIsFirstCallback: (key: any, clean: Clean) => void;
+  removeIsFirstCallback: (key: any, callback: Callback) => CancelRemove;
+  replaceIsFirstCallback: (
+    key: any,
+    oldCallback: Callback,
+    newCallback: Callback
+  ) => void;
 }>({
   addInViewPortCallback: () => {},
-  removeInViewPortCallback: () => {},
+  removeInViewPortCallback: () => undefined,
+  replaceInViewPortCallback: () => {},
   addIsFirstCallback: () => {},
-  removeIsFirstCallback: () => {},
+  removeIsFirstCallback: () => undefined,
+  replaceIsFirstCallback: () => {},
 });
 
 const IsInViewPortContext = createContext<{
@@ -48,38 +63,81 @@ const ItemContext = createContext<{
 
 export const useInViewPort = (callback: Callback, deps?: any[]) => {
   const { key } = useContext(ItemContext);
-  const { addInViewPortCallback, removeInViewPortCallback } =
-    useContext(CallbacksContext);
+  const {
+    addInViewPortCallback,
+    removeInViewPortCallback,
+    replaceInViewPortCallback,
+  } = useContext(CallbacksContext);
 
   const finalDeps = Array.isArray(deps) ? deps : [];
 
+  const registeredRef = useRef<{ key: any; callback: Callback }>();
+  const cancelRemoveRef = useRef<CancelRemove>();
+
   useEffect(() => {
     if (!key) return; // If it is not an item of observable list.
-    addInViewPortCallback(key, callback);
+    const registered = registeredRef.current;
+    if (registered && registered.key === key) {
+      // deps changed: swap the registered callback in place so that
+      // re-registration never affects when callbacks run.
+      cancelRemoveRef.current?.();
+      replaceInViewPortCallback(key, registered.callback, callback);
+    } else {
+      addInViewPortCallback(key, callback);
+    }
+    cancelRemoveRef.current = undefined;
+    registeredRef.current = { key, callback };
     return () => {
-      removeInViewPortCallback(key, callback);
+      cancelRemoveRef.current = removeInViewPortCallback(key, callback);
     };
     // The callback depends on deps.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, addInViewPortCallback, removeInViewPortCallback, ...finalDeps]);
+  }, [
+    key,
+    addInViewPortCallback,
+    removeInViewPortCallback,
+    replaceInViewPortCallback,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    ...finalDeps,
+  ]);
 };
 
 export const useIsFirst = (callback: Callback, deps?: any[]) => {
   const { key } = useContext(ItemContext);
-  const { addIsFirstCallback, removeIsFirstCallback } =
+  const { addIsFirstCallback, removeIsFirstCallback, replaceIsFirstCallback } =
     useContext(CallbacksContext);
 
   const finalDeps = Array.isArray(deps) ? deps : [];
 
+  const registeredRef = useRef<{ key: any; callback: Callback }>();
+  const cancelRemoveRef = useRef<CancelRemove>();
+
   useEffect(() => {
     if (!key) return; // If it is not an item of observable list.
-    addIsFirstCallback(key, callback);
+    const registered = registeredRef.current;
+    if (registered && registered.key === key) {
+      // deps changed: swap the registered callback in place so that
+      // re-registration never affects when callbacks run.
+      cancelRemoveRef.current?.();
+      replaceIsFirstCallback(key, registered.callback, callback);
+    } else {
+      addIsFirstCallback(key, callback);
+    }
+    cancelRemoveRef.current = undefined;
+    registeredRef.current = { key, callback };
     return () => {
-      removeIsFirstCallback(key, callback);
+      cancelRemoveRef.current = removeIsFirstCallback(key, callback);
     };
     // The callback depends on deps.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, addIsFirstCallback, removeIsFirstCallback, ...finalDeps]);
+  }, [
+    key,
+    addIsFirstCallback,
+    removeIsFirstCallback,
+    replaceIsFirstCallback,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    ...finalDeps,
+  ]);
 };
 
 export function observe<L extends React.ComponentType<any>>(
@@ -124,9 +182,16 @@ export function observe<L extends React.ComponentType<any>>(
     const inViewPortStore = useStore();
     const isFirstStore = useStore();
 
+    const { enabled: parentEnabled } = useContext(ConfigurationContext);
+    // `$$enabled` is deprecated. Use `observeEnabled` instead.
+    const selfEnabled = observeEnabled ?? $$enabled;
+    const enabled = parentEnabled && selfEnabled !== false ? true : false;
+    const enabledRef = useRef(enabled); //  This is because `FlashList` does not detect changes in `onViewableItemsChanged`.
+    enabledRef.current = enabled;
+
     const addCallbackOrClean = useCallback(
       (store: Store, itemKey: any, callback: Callback) => {
-        if (isInViewPortRecursively(itemKey)) {
+        if (enabledRef.current && isInViewPortRecursively(itemKey)) {
           const clean = callback();
           addClean(store, itemKey, callback, clean);
         } else {
@@ -134,6 +199,23 @@ export function observe<L extends React.ComponentType<any>>(
         }
       },
       [isInViewPortRecursively]
+    );
+
+    // Swaps the registered callback without executing it, so that deps
+    // changes never affect when callbacks run. Falls back to a fresh
+    // registration when the old callback is not registered anymore.
+    const replaceCallbackOrAdd = useCallback(
+      (
+        store: Store,
+        itemKey: any,
+        oldCallback: Callback,
+        newCallback: Callback
+      ) => {
+        if (!replaceCallback(store, itemKey, oldCallback, newCallback)) {
+          addCallbackOrClean(store, itemKey, newCallback);
+        }
+      },
+      [addCallbackOrClean]
     );
 
     const removeCallbackTasks = useRef<(() => void)[]>();
@@ -148,16 +230,19 @@ export function observe<L extends React.ComponentType<any>>(
           removeCallbackTasks.current = [];
         }
         removeCallbackTasks.current.push(task);
+
+        // Cancels the reserved removal. Used when the same hook re-registers
+        // (deps change) before the task runs.
+        return () => {
+          if (!removeCallbackTasks.current) return;
+          const index = removeCallbackTasks.current.indexOf(task);
+          if (index >= 0) {
+            removeCallbackTasks.current.splice(index, 1);
+          }
+        };
       },
       []
     );
-
-    const { enabled: parentEnabled } = useContext(ConfigurationContext);
-    // `$$enabled` is deprecated. Use `observeEnabled` instead.
-    const selfEnabled = observeEnabled ?? $$enabled;
-    const enabled = parentEnabled && selfEnabled !== false ? true : false;
-    const enabledRef = useRef(enabled); //  This is because `FlashList` does not detect changes in `onViewableItemsChanged`.
-    enabledRef.current = enabled;
 
     // When self is an item of an observable list.
     useInViewPort(() => {
@@ -195,6 +280,7 @@ export function observe<L extends React.ComponentType<any>>(
           });
         }
       };
+      // This effect encodes enabled transitions; other referenced values are stable.
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [enabled]);
 
@@ -316,6 +402,16 @@ export function observe<L extends React.ComponentType<any>>(
                   ),
                 [reserveRemoveCallbackAndClean, inViewPortStore]
               ),
+              replaceInViewPortCallback: useCallback(
+                (itemKey: any, oldCallback: Callback, newCallback: Callback) =>
+                  replaceCallbackOrAdd(
+                    inViewPortStore,
+                    itemKey,
+                    oldCallback,
+                    newCallback
+                  ),
+                [replaceCallbackOrAdd, inViewPortStore]
+              ),
               addIsFirstCallback: useCallback(
                 (itemKey: any, callback: Callback) =>
                   addCallbackOrClean(isFirstStore, itemKey, callback),
@@ -329,6 +425,16 @@ export function observe<L extends React.ComponentType<any>>(
                     callback
                   ),
                 [reserveRemoveCallbackAndClean, isFirstStore]
+              ),
+              replaceIsFirstCallback: useCallback(
+                (itemKey: any, oldCallback: Callback, newCallback: Callback) =>
+                  replaceCallbackOrAdd(
+                    isFirstStore,
+                    itemKey,
+                    oldCallback,
+                    newCallback
+                  ),
+                [replaceCallbackOrAdd, isFirstStore]
               ),
             }}
           >
