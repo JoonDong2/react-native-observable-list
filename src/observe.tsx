@@ -6,11 +6,6 @@ import React, {
   useRef,
 } from 'react';
 import {
-  type CellRendererProps,
-  type ListRenderItem,
-  type ViewToken,
-} from 'react-native';
-import {
   addCallback,
   addClean,
   consumeCallbacks,
@@ -87,7 +82,7 @@ export const useIsFirst = (callback: Callback, deps?: any[]) => {
   }, [key, addIsFirstCallback, removeIsFirstCallback, ...finalDeps]);
 };
 
-export function observe<L extends React.ComponentType<any>>(List: L) {
+export function observe<L extends React.ComponentType<any>>(List: L): L {
   return React.forwardRef<L, any>(function (
     { onViewableItemsChanged, keyExtractor, renderItem, $$enabled, ...props },
     ref
@@ -349,45 +344,5 @@ export function observe<L extends React.ComponentType<any>>(List: L) {
         </IsInViewPortContext.Provider>
       </ConfigurationContext.Provider>
     );
-  }) as unknown as <ItemT>(
-    props: Omit<
-      React.ComponentProps<L>,
-      | 'ref'
-      | 'data'
-      | 'renderItem'
-      | 'getItemLayout'
-      | 'onViewableItemsChanged'
-      | 'keyExtractor'
-      | 'CellRendererComponent'
-      | 'getItemType'
-    > & {
-      ref?: any;
-      $$enabled?: boolean;
-      data: ItemT[];
-      renderItem: ListRenderItem<ItemT>;
-      getItemLayout?:
-        | ((
-            data: ArrayLike<ItemT> | null | undefined,
-            index: number
-          ) => { length: number; offset: number; index: number })
-        | undefined;
-      onViewableItemsChanged?:
-        | ((info: {
-            viewableItems: Array<ViewToken<ItemT>>;
-            changed: Array<ViewToken<ItemT>>;
-          }) => void)
-        | null
-        | undefined;
-      keyExtractor?: ((item: ItemT, index: number) => string) | undefined;
-      CellRendererComponent?:
-        | React.ComponentType<CellRendererProps<ItemT>>
-        | null
-        | undefined;
-      getItemType?: (
-        item: ItemT,
-        index: number,
-        extraData?: any
-      ) => string | number | undefined;
-    }
-  ) => React.ReactElement;
+  }) as unknown as L;
 }
