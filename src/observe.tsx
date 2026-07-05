@@ -82,7 +82,14 @@ export const useIsFirst = (callback: Callback, deps?: any[]) => {
   }, [key, addIsFirstCallback, removeIsFirstCallback, ...finalDeps]);
 };
 
-export function observe<L extends React.ComponentType<any>>(List: L): L {
+export function observe<L extends React.ComponentType<any>>(
+  List: L &
+    (
+      | 'onViewableItemsChanged'
+      | 'renderItem' extends keyof React.ComponentProps<L>
+      ? unknown
+      : never)
+): L {
   return React.forwardRef<L, any>(function (
     { onViewableItemsChanged, keyExtractor, renderItem, $$enabled, ...props },
     ref
