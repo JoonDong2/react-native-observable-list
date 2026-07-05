@@ -91,7 +91,14 @@ export function observe<L extends React.ComponentType<any>>(
       : never)
 ): L {
   return React.forwardRef<L, any>(function (
-    { onViewableItemsChanged, keyExtractor, renderItem, $$enabled, ...props },
+    {
+      onViewableItemsChanged,
+      keyExtractor,
+      renderItem,
+      observeEnabled,
+      $$enabled,
+      ...props
+    },
     ref
   ) {
     const { key } = useContext(ItemContext);
@@ -146,7 +153,9 @@ export function observe<L extends React.ComponentType<any>>(
     );
 
     const { enabled: parentEnabled } = useContext(ConfigurationContext);
-    const enabled = parentEnabled && $$enabled !== false ? true : false;
+    // `$$enabled` is deprecated. Use `observeEnabled` instead.
+    const selfEnabled = observeEnabled ?? $$enabled;
+    const enabled = parentEnabled && selfEnabled !== false ? true : false;
     const enabledRef = useRef(enabled); //  This is because `FlashList` does not detect changes in `onViewableItemsChanged`.
     enabledRef.current = enabled;
 

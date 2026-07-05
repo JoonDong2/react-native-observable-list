@@ -30,7 +30,9 @@ npm install react-native-observable-list
 
 You can use the `useInViewPort` hook anywhere within the item to register an event handler that will trigger when the item enters or leaves the viewport.
 
-The newly created component with `observe` will have an `$$enabled` (optional, default is true) property.
+The newly created component with `observe` will have an `observeEnabled` (optional, default is true) property.
+
+> `$$enabled` is deprecated. It still works as a fallback when `observeEnabled` is not set, but it will be removed in a future major release.
 
 ```js
 import { FlatList } from 'react-native';
@@ -58,7 +60,7 @@ const App = () => {
   const isFocused = useIsFocused();
   return (
     <ObservableFlatList
-      $$enabled={isFocused} // if you need
+      observeEnabled={isFocused} // if you need
       data={data}
       renderItem={() => <Item />}
     />
@@ -248,7 +250,7 @@ Therefore, the cleanup function of useInViewPort was not designed to run when un
 
 ### Type Cast
 
-I was unable to cast the input type directly to add the `$$enabled` property.
+I was unable to cast the input type directly to add the `observeEnabled` property.
 
 Despite trying various casting methods, both `FlatList` and `FlashList` could not infer the item type.
 
