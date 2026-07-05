@@ -1,5 +1,7 @@
 # react-native-observable-list
 
+[English](./README.md) | [한국어](./README.ko.md)
+
 This library was developed as a replacement for the browser's IntersectionObserver API.
 
 It provides item tracking functionality for lists that offer an `onViewableItemsChanged` callback with the type `({viewableItems: ViewToken[]}) => void` and a `renderItem` property with the type `({item: ItemT, index: number}) => React.ReactElement`.
