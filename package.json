@@ -89,7 +89,8 @@
     "typescript": "^5.2.2"
   },
   "resolutions": {
-    "@types/react": "^18.2.44"
+    "@types/react": "^18.2.44",
+    "expo-dev-menu@5.0.21": "patch:expo-dev-menu@npm%3A5.0.21#./.yarn/patches/expo-dev-menu-npm-5.0.21-426c821f0e.patch"
   },
   "peerDependencies": {
     "react": "*",

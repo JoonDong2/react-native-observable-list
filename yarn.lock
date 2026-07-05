@@ -7248,6 +7248,18 @@ __metadata:
   languageName: node
   linkType: hard
 
+"expo-dev-menu@patch:expo-dev-menu@npm%3A5.0.21#./.yarn/patches/expo-dev-menu-npm-5.0.21-426c821f0e.patch::locator=react-native-observable-list%40workspace%3A.":
+  version: 5.0.21
+  resolution: "expo-dev-menu@patch:expo-dev-menu@npm%3A5.0.21#./.yarn/patches/expo-dev-menu-npm-5.0.21-426c821f0e.patch::version=5.0.21&hash=b3ce5f&locator=react-native-observable-list%40workspace%3A."
+  dependencies:
+    expo-dev-menu-interface: 1.8.3
+    semver: ^7.5.4
+  peerDependencies:
+    expo: "*"
+  checksum: bb0db2b6304ea5a44e5a721226bdd88bb0ec47a80b136ad8642aea87e933a46d1de10fbb3d499ccd4ca9849f5323f3e96c0c9a3375d98ac0709d20a0aa100d3a
+  languageName: node
+  linkType: hard
+
 "expo-file-system@npm:~17.0.1":
   version: 17.0.1
   resolution: "expo-file-system@npm:17.0.1"
