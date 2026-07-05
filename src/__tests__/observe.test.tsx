@@ -1,9 +1,7 @@
 // deps 변경이 콜백 실행 시점에 영향을 주지 않는지 검증하는 통합 테스트
 import React from 'react';
-import { act, create, type ReactTestRenderer } from 'react-test-renderer';
+import { act, render } from '@testing-library/react-native';
 import { observe, useInViewPort, useIsFirst } from '../index';
-
-(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
 let listProps: any;
 
@@ -54,17 +52,13 @@ describe('useInViewPort deps behavior', () => {
 
   test('deps change while visible does not re-execute the callback', () => {
     const log: string[] = [];
-    let renderer!: ReactTestRenderer;
-
-    act(() => {
-      renderer = create(ui(log, 0));
-    });
+    const screen = render(ui(log, 0));
     expect(log).toEqual([]);
 
     act(() => listProps.onViewableItemsChanged(viewable('a')));
     expect(log).toEqual(['run:a:0']);
 
-    act(() => renderer.update(ui(log, 1)));
+    screen.update(ui(log, 1));
     expect(log).toEqual(['run:a:0']);
 
     // The registration must survive viewability ticks after the swap.
@@ -82,12 +76,8 @@ describe('useInViewPort deps behavior', () => {
 
   test('deps change while hidden only swaps the pending callback', () => {
     const log: string[] = [];
-    let renderer!: ReactTestRenderer;
-
-    act(() => {
-      renderer = create(ui(log, 0));
-    });
-    act(() => renderer.update(ui(log, 1)));
+    const screen = render(ui(log, 0));
+    screen.update(ui(log, 1));
     expect(log).toEqual([]);
 
     act(() => listProps.onViewableItemsChanged(viewable('a')));
@@ -96,14 +86,10 @@ describe('useInViewPort deps behavior', () => {
 
   test('repeated deps changes between events keep a single registration', () => {
     const log: string[] = [];
-    let renderer!: ReactTestRenderer;
-
-    act(() => {
-      renderer = create(ui(log, 0));
-    });
+    const screen = render(ui(log, 0));
     act(() => listProps.onViewableItemsChanged(viewable('a')));
-    act(() => renderer.update(ui(log, 1)));
-    act(() => renderer.update(ui(log, 2)));
+    screen.update(ui(log, 1));
+    screen.update(ui(log, 2));
     expect(log).toEqual(['run:a:0']);
 
     act(() => listProps.onViewableItemsChanged(viewable('a')));
@@ -116,15 +102,11 @@ describe('useInViewPort deps behavior', () => {
 
   test('clean still does not run on unmount', () => {
     const log: string[] = [];
-    let renderer!: ReactTestRenderer;
-
-    act(() => {
-      renderer = create(ui(log, 0));
-    });
+    const screen = render(ui(log, 0));
     act(() => listProps.onViewableItemsChanged(viewable('a')));
     expect(log).toEqual(['run:a:0']);
 
-    act(() => renderer.update(ui(log, 0, [])));
+    screen.update(ui(log, 0, []));
     act(() => listProps.onViewableItemsChanged(viewable()));
     expect(log).toEqual(['run:a:0']);
   });
@@ -143,24 +125,20 @@ describe('observeEnabled', () => {
 
   test('registration and deps change never execute while disabled', () => {
     const log: string[] = [];
-    let renderer!: ReactTestRenderer;
-
-    act(() => {
-      renderer = create(ui(log, ['a'], false));
-    });
+    const screen = render(ui(log, ['a'], false));
     act(() => listProps.onViewableItemsChanged(viewable('a', 'b')));
     expect(log).toEqual([]);
 
     // 'b' mounts while its key is already viewable: must not run.
-    act(() => renderer.update(ui(log, ['a', 'b'], false)));
+    screen.update(ui(log, ['a', 'b'], false));
     expect(log).toEqual([]);
 
     // deps change while visible and disabled: must not run.
-    act(() => renderer.update(ui(log, ['a', 'b'], false, 1)));
+    screen.update(ui(log, ['a', 'b'], false, 1));
     expect(log).toEqual([]);
 
     // Enabling consumes the pending callbacks of visible items.
-    act(() => renderer.update(ui(log, ['a', 'b'], true, 1)));
+    screen.update(ui(log, ['a', 'b'], true, 1));
     expect(log).toEqual(['run:a:1', 'run:b:1']);
   });
 });
@@ -178,7 +156,6 @@ const IsFirstItem = ({ id, dep, log }: any) => {
 describe('useIsFirst deps behavior', () => {
   test('fires on first-item transitions, not on deps changes', () => {
     const log: string[] = [];
-    let renderer!: ReactTestRenderer;
     const ui = (dep: number) => (
       <ObservableList
         data={['a', 'b']}
@@ -188,14 +165,12 @@ describe('useIsFirst deps behavior', () => {
       />
     );
 
-    act(() => {
-      renderer = create(ui(0));
-    });
+    const screen = render(ui(0));
     act(() => listProps.onViewableItemsChanged(viewable('a', 'b')));
     expect(log).toEqual(['first:a:0']);
 
     // deps change while 'a' is the first item: must not fire again.
-    act(() => renderer.update(ui(1)));
+    screen.update(ui(1));
     expect(log).toEqual(['first:a:0']);
 
     act(() => listProps.onViewableItemsChanged(viewable('b')));
