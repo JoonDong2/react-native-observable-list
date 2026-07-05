@@ -1,4 +1,4 @@
-import React, { useCallback } from 'react';
+import { useCallback } from 'react';
 import { useInViewPort } from '../../src/observe';
 import { StyleSheet, Text, View } from 'react-native';
 

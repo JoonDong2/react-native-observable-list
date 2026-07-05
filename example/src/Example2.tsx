@@ -32,7 +32,9 @@ function ViewableCarousel<T>(
         const item = props.data[index];
         props.onViewableItemsChanged?.({
           changed: [],
-          viewableItems: [{ item, index, isViewable: true, key: undefined }],
+          viewableItems: [
+            { item, index, isViewable: true, key: String(index) },
+          ],
         });
         props.onProgressChange?.(offsetProgress, absoluteProgress);
       }}
