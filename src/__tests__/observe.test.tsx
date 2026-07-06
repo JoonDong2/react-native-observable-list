@@ -153,6 +153,44 @@ const IsFirstItem = ({ id, dep, log }: any) => {
   return null;
 };
 
+describe('falsy item keys', () => {
+  test('useInViewPort tracks an item whose key is 0', () => {
+    const log: string[] = [];
+    render(
+      <ObservableList
+        data={[0]}
+        renderItem={({ item }: any) => (
+          <InViewPortItem id={item} dep={0} log={log} />
+        )}
+      />
+    );
+
+    act(() => listProps.onViewableItemsChanged(viewable(0)));
+    expect(log).toEqual(['run:0:0']);
+
+    act(() => listProps.onViewableItemsChanged(viewable()));
+    expect(log).toEqual(['run:0:0', 'clean:0:0']);
+  });
+
+  test('useIsFirst tracks a first item whose key is 0', () => {
+    const log: string[] = [];
+    render(
+      <ObservableList
+        data={[0, 1]}
+        renderItem={({ item }: any) => (
+          <IsFirstItem id={item} dep={0} log={log} />
+        )}
+      />
+    );
+
+    act(() => listProps.onViewableItemsChanged(viewable(0, 1)));
+    expect(log).toEqual(['first:0:0']);
+
+    act(() => listProps.onViewableItemsChanged(viewable(1)));
+    expect(log).toEqual(['first:0:0', 'unfirst:0:0', 'first:1:0']);
+  });
+});
+
 describe('useIsFirst deps behavior', () => {
   test('fires on first-item transitions, not on deps changes', () => {
     const log: string[] = [];

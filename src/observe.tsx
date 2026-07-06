@@ -75,7 +75,7 @@ export const useInViewPort = (callback: Callback, deps?: any[]) => {
   const cancelRemoveRef = useRef<CancelRemove>();
 
   useEffect(() => {
-    if (!key) return; // If it is not an item of observable list.
+    if (key === undefined) return; // If it is not an item of observable list.
     const registered = registeredRef.current;
     if (registered && registered.key === key) {
       // deps changed: swap the registered callback in place so that
@@ -113,7 +113,7 @@ export const useIsFirst = (callback: Callback, deps?: any[]) => {
   const cancelRemoveRef = useRef<CancelRemove>();
 
   useEffect(() => {
-    if (!key) return; // If it is not an item of observable list.
+    if (key === undefined) return; // If it is not an item of observable list.
     const registered = registeredRef.current;
     if (registered && registered.key === key) {
       // deps changed: swap the registered callback in place so that
