@@ -1,5 +1,20 @@
 # Changelog
 
+## [4.0.1](https://github.com/JoonDong2/react-native-observable-list/compare/v4.0.0...v4.0.1) (2026-07-06)
+
+
+### Bug Fixes
+
+* keep onViewableItemsChanged identity stable and run the latest handlers ([17b8bc1](https://github.com/JoonDong2/react-native-observable-list/commit/17b8bc1c12ac3905f63fe29cf59685e60a654fca))
+
+
+### Performance Improvements
+
+* consolidate callbacks context value into a single memoized object ([3f96c07](https://github.com/JoonDong2/react-native-observable-list/commit/3f96c07206db7131e92f04a6d342bc1f2246f40e))
+* hoist the empty deps fallback to a module constant ([6c0da61](https://github.com/JoonDong2/react-native-observable-list/commit/6c0da61175c59ebdf6ed88d45b1cc9abc4b46ca4))
+* memoize configuration and viewport context values ([02afaaf](https://github.com/JoonDong2/react-native-observable-list/commit/02afaafe7af86dab8de8f94cc6aa04476a1c532d))
+* provide the item key as a primitive context value ([30ef52e](https://github.com/JoonDong2/react-native-observable-list/commit/30ef52ef4890912df7843230c6e0cd1bfe33474f))
+
 # 4.0.0 (2026-07-06)
 
 
