@@ -20,13 +20,18 @@ function FakeList(props: any) {
 
 const ObservableList = observe(FakeList as any) as any;
 
-const viewable = (...items: any[]) => ({
-  viewableItems: items.map((item, index) => ({
-    item,
-    index,
-    key: String(item),
-    isViewable: true,
-  })),
+// Each entry is an item, or an [item, index] tuple when the data index
+// differs from the position in the event.
+const viewable = (...entries: any[]) => ({
+  viewableItems: entries.map((entry, position) => {
+    const [item, index] = Array.isArray(entry) ? entry : [entry, position];
+    return {
+      item,
+      index,
+      key: String(item),
+      isViewable: true,
+    };
+  }),
   changed: [],
 });
 
@@ -153,6 +158,65 @@ const IsFirstItem = ({ id, dep, log }: any) => {
   return null;
 };
 
+describe('keyExtractor', () => {
+  test('index-based keyExtractor tracks items independently', () => {
+    const log: string[] = [];
+    render(
+      <ObservableList
+        data={['a', 'b']}
+        keyExtractor={(_item: any, index: number) => `k${index}`}
+        renderItem={({ item }: any) => (
+          <InViewPortItem id={item} dep={0} log={log} />
+        )}
+      />
+    );
+
+    act(() => listProps.onViewableItemsChanged(viewable('a')));
+    expect(log).toEqual(['run:a:0']);
+
+    act(() => listProps.onViewableItemsChanged(viewable()));
+    expect(log).toEqual(['run:a:0', 'clean:a:0']);
+  });
+
+  test('index-based keyExtractor detects first-item transitions', () => {
+    const log: string[] = [];
+    render(
+      <ObservableList
+        data={['a', 'b']}
+        keyExtractor={(_item: any, index: number) => `k${index}`}
+        renderItem={({ item }: any) => (
+          <IsFirstItem id={item} dep={0} log={log} />
+        )}
+      />
+    );
+
+    act(() => listProps.onViewableItemsChanged(viewable('a', 'b')));
+    expect(log).toEqual(['first:a:0']);
+
+    act(() => listProps.onViewableItemsChanged(viewable(['b', 1])));
+    expect(log).toEqual(['first:a:0', 'unfirst:a:0', 'first:b:0']);
+  });
+
+  test('without keyExtractor, items with the same key are one tracked item', () => {
+    const log: string[] = [];
+    render(
+      <ObservableList
+        data={[{ key: 'a' }]}
+        renderItem={({ item }: any) => (
+          <InViewPortItem id={item.key} dep={0} log={log} />
+        )}
+      />
+    );
+
+    // A fresh object with the same `key` must hit the same tracking bucket.
+    act(() => listProps.onViewableItemsChanged(viewable([{ key: 'a' }, 0])));
+    expect(log).toEqual(['run:a:0']);
+
+    act(() => listProps.onViewableItemsChanged(viewable()));
+    expect(log).toEqual(['run:a:0', 'clean:a:0']);
+  });
+});
+
 describe('falsy item keys', () => {
   test('useInViewPort tracks an item whose key is 0', () => {
     const log: string[] = [];
@@ -186,7 +250,7 @@ describe('falsy item keys', () => {
     act(() => listProps.onViewableItemsChanged(viewable(0, 1)));
     expect(log).toEqual(['first:0:0']);
 
-    act(() => listProps.onViewableItemsChanged(viewable(1)));
+    act(() => listProps.onViewableItemsChanged(viewable([1, 1])));
     expect(log).toEqual(['first:0:0', 'unfirst:0:0', 'first:1:0']);
   });
 });
@@ -211,7 +275,7 @@ describe('useIsFirst deps behavior', () => {
     screen.update(ui(1));
     expect(log).toEqual(['first:a:0']);
 
-    act(() => listProps.onViewableItemsChanged(viewable('b')));
+    act(() => listProps.onViewableItemsChanged(viewable(['b', 1])));
     expect(log).toEqual(['first:a:0', 'unfirst:a:0', 'first:b:1']);
   });
 });

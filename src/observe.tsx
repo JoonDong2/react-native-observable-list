@@ -16,8 +16,8 @@ import {
   useStore,
   type Store,
 } from './store';
-import type { Callback, OnViewableItemsChanged } from './types';
-import { isFunction, parallelize } from './utils';
+import type { Callback, KeyExtractor, OnViewableItemsChanged } from './types';
+import { defaultKeyExtractor, isFunction, parallelize } from './utils';
 
 const ConfigurationContext = createContext<{ enabled?: boolean }>({
   enabled: true,
@@ -156,10 +156,17 @@ export function observe<L extends React.ComponentType<any>>(
       observeEnabled,
       $$enabled,
       ...props
+    }: {
+      keyExtractor?: KeyExtractor;
+      [prop: string]: any;
     },
     ref
   ) {
     const { key } = useContext(ItemContext);
+
+    const finalKeyExtractor = isFunction(keyExtractor)
+      ? keyExtractor
+      : defaultKeyExtractor;
 
     const { isInViewPort } = useContext(IsInViewPortContext);
 
@@ -297,9 +304,11 @@ export function observe<L extends React.ComponentType<any>>(
           const { item, isViewable } = viewableItem;
 
           if (isViewable) {
-            const itemKey = isFunction(keyExtractor)
-              ? keyExtractor(item)
-              : item;
+            // ViewToken.index is set for viewable items.
+            const itemKey = finalKeyExtractor(
+              item,
+              viewableItem.index as number
+            );
 
             const isNew = !viewableKeys.has(itemKey);
             if (isNew) {
@@ -324,15 +333,21 @@ export function observe<L extends React.ComponentType<any>>(
           }
         });
       },
-      [inViewPortStore, isInViewPortRecursively, keyExtractor, viewableKeys]
+      [
+        finalKeyExtractor,
+        inViewPortStore,
+        isInViewPortRecursively,
+        viewableKeys,
+      ]
     );
 
     const handleFirstKey: OnViewableItemsChanged = useCallback(
       ({ viewableItems }) => {
-        const first = viewableItems[0]?.item;
-        const firstItemKey = isFunction(keyExtractor)
-          ? keyExtractor(first)
-          : first;
+        const first = viewableItems[0];
+        const firstItemKey =
+          first === undefined
+            ? undefined
+            : finalKeyExtractor(first.item, first.index as number);
 
         if (enabledRef.current && firstItemKey !== firstKey.current) {
           const prevKey = firstKey.current;
@@ -348,7 +363,7 @@ export function observe<L extends React.ComponentType<any>>(
           }
         }
       },
-      [isFirstStore, isInViewPortRecursively, keyExtractor]
+      [finalKeyExtractor, isFirstStore, isInViewPortRecursively]
     );
 
     const handleRemoveCallbackTasks: OnViewableItemsChanged =
@@ -445,9 +460,10 @@ export function observe<L extends React.ComponentType<any>>(
               onViewableItemsChanged={handleViewableItemsChanged}
               renderItem={useCallback(
                 (itemProps: any) => {
-                  const itemKey = isFunction(keyExtractor)
-                    ? keyExtractor(itemProps.item)
-                    : itemProps.item;
+                  const itemKey = finalKeyExtractor(
+                    itemProps.item,
+                    itemProps.index
+                  );
 
                   return (
                     <ItemContext.Provider
@@ -459,7 +475,7 @@ export function observe<L extends React.ComponentType<any>>(
                     </ItemContext.Provider>
                   );
                 },
-                [keyExtractor, renderItem]
+                [finalKeyExtractor, renderItem]
               )}
             />
           </CallbacksContext.Provider>
