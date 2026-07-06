@@ -222,6 +222,30 @@ describe('keyExtractor', () => {
     warn.mockRestore();
   });
 
+  test('keyExtractor returning null falls back to default extraction', () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const log: string[] = [];
+    render(
+      <ObservableList
+        data={['a', 'b']}
+        keyExtractor={() => null}
+        renderItem={({ item }: any) => (
+          <InViewPortItem id={item} dep={0} log={log} />
+        )}
+      />
+    );
+
+    // Each item is keyed by the default rule, not lumped under one null key.
+    act(() => listProps.onViewableItemsChanged(viewable('a')));
+    expect(log).toEqual(['run:a:0']);
+
+    act(() => listProps.onViewableItemsChanged(viewable()));
+    expect(log).toEqual(['run:a:0', 'clean:a:0']);
+
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+  });
+
   test('without keyExtractor, items with the same key are one tracked item', () => {
     const log: string[] = [];
     render(

@@ -167,19 +167,22 @@ export function observe<L extends React.ComponentType<any>>(
 
     const warnedUndefinedKey = useRef(false);
     // Falls back to the default key extraction when the user keyExtractor
-    // returns undefined, so that such items never collide with the
-    // "not an item of observable list" sentinel and stay tracked.
+    // returns null or undefined (the same fallback React applies to missing
+    // keys), so that such items stay tracked under distinct keys.
     const finalKeyExtractor = useMemo<KeyExtractor>(() => {
       if (!isFunction(keyExtractor)) return defaultKeyExtractor;
       return (item, index) => {
-        const extractedKey: string | undefined = keyExtractor(item, index);
-        if (extractedKey === undefined) {
+        const extractedKey: string | null | undefined = keyExtractor(
+          item,
+          index
+        );
+        if (extractedKey == null) {
           if (__DEV__ && !warnedUndefinedKey.current) {
             warnedUndefinedKey.current = true;
             console.warn(
               'react-native-observable-list: keyExtractor returned ' +
-                'undefined. Falling back to the default key extraction ' +
-                'for such items.'
+                'null or undefined. Falling back to the default key ' +
+                'extraction for such items.'
             );
           }
           return defaultKeyExtractor(item, index);
