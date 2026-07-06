@@ -56,14 +56,13 @@ const IsInViewPortContext = createContext<{
   isInViewPort: () => undefined,
 });
 
-const ItemContext = createContext<{
-  key: any;
-}>({
-  key: undefined,
-});
+// Holds the item key itself (compared by value), so that cell re-renders
+// do not push a fresh context value into memoized subtrees. `undefined`
+// means "not an item of an observable list".
+const ItemContext = createContext<any>(undefined);
 
 export const useInViewPort = (callback: Callback, deps?: any[]) => {
-  const { key } = useContext(ItemContext);
+  const key = useContext(ItemContext);
   const {
     addInViewPortCallback,
     removeInViewPortCallback,
@@ -104,7 +103,7 @@ export const useInViewPort = (callback: Callback, deps?: any[]) => {
 };
 
 export const useIsFirst = (callback: Callback, deps?: any[]) => {
-  const { key } = useContext(ItemContext);
+  const key = useContext(ItemContext);
   const { addIsFirstCallback, removeIsFirstCallback, replaceIsFirstCallback } =
     useContext(CallbacksContext);
 
@@ -163,7 +162,7 @@ export function observe<L extends React.ComponentType<any>>(
     },
     ref
   ) {
-    const { key } = useContext(ItemContext);
+    const key = useContext(ItemContext);
 
     const warnedUndefinedKey = useRef(false);
     // Falls back to the default key extraction when the user keyExtractor
@@ -480,11 +479,7 @@ export function observe<L extends React.ComponentType<any>>(
                   );
 
                   return (
-                    <ItemContext.Provider
-                      value={{
-                        key: itemKey,
-                      }}
-                    >
+                    <ItemContext.Provider value={itemKey}>
                       {renderItem(itemProps)}
                     </ItemContext.Provider>
                   );
