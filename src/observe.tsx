@@ -3,6 +3,7 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
 } from 'react';
 import {
@@ -164,9 +165,28 @@ export function observe<L extends React.ComponentType<any>>(
   ) {
     const { key } = useContext(ItemContext);
 
-    const finalKeyExtractor = isFunction(keyExtractor)
-      ? keyExtractor
-      : defaultKeyExtractor;
+    const warnedUndefinedKey = useRef(false);
+    // Falls back to the default key extraction when the user keyExtractor
+    // returns undefined, so that such items never collide with the
+    // "not an item of observable list" sentinel and stay tracked.
+    const finalKeyExtractor = useMemo<KeyExtractor>(() => {
+      if (!isFunction(keyExtractor)) return defaultKeyExtractor;
+      return (item, index) => {
+        const extractedKey: string | undefined = keyExtractor(item, index);
+        if (extractedKey === undefined) {
+          if (__DEV__ && !warnedUndefinedKey.current) {
+            warnedUndefinedKey.current = true;
+            console.warn(
+              'react-native-observable-list: keyExtractor returned ' +
+                'undefined. Falling back to the default key extraction ' +
+                'for such items.'
+            );
+          }
+          return defaultKeyExtractor(item, index);
+        }
+        return extractedKey;
+      };
+    }, [keyExtractor]);
 
     const { isInViewPort } = useContext(IsInViewPortContext);
 

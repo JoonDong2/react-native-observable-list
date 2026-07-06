@@ -197,6 +197,31 @@ describe('keyExtractor', () => {
     expect(log).toEqual(['first:a:0', 'unfirst:a:0', 'first:b:0']);
   });
 
+  test('keyExtractor returning undefined falls back to default extraction', () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const log: string[] = [];
+    render(
+      <ObservableList
+        data={['a', 'b']}
+        keyExtractor={(item: any) => (item === 'a' ? undefined : `k${item}`)}
+        renderItem={({ item }: any) => (
+          <InViewPortItem id={item} dep={0} log={log} />
+        )}
+      />
+    );
+
+    // 'a' must still be tracked, keyed by the default rule (String(index)).
+    act(() => listProps.onViewableItemsChanged(viewable('a')));
+    expect(log).toEqual(['run:a:0']);
+
+    act(() => listProps.onViewableItemsChanged(viewable()));
+    expect(log).toEqual(['run:a:0', 'clean:a:0']);
+
+    // Warned once per list even though undefined was returned repeatedly.
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+  });
+
   test('without keyExtractor, items with the same key are one tracked item', () => {
     const log: string[] = [];
     render(
