@@ -338,6 +338,40 @@ describe('callbacks context value stability', () => {
   });
 });
 
+describe('onViewableItemsChanged stability', () => {
+  // Real lists (FlatList/FlashList) capture the handler once at mount, so
+  // the composite handler must keep its identity and still run the latest
+  // user handler and key extraction at call time.
+  test('identity survives re-renders and the latest user handler runs', () => {
+    const log: string[] = [];
+    const ui = (handler: (info: any) => void, dep: number) => (
+      <ObservableList
+        data={['a']}
+        onViewableItemsChanged={handler}
+        renderItem={({ item }: any) => (
+          <InViewPortItem id={item} dep={dep} log={log} />
+        )}
+      />
+    );
+
+    const screen = render(
+      ui((info: any) => log.push(`user:first:${info.viewableItems.length}`), 0)
+    );
+    const captured = listProps.onViewableItemsChanged;
+
+    // Inline handlers change identity every render; the composite must not.
+    screen.update(
+      ui((info: any) => log.push(`user:second:${info.viewableItems.length}`), 1)
+    );
+    expect(listProps.onViewableItemsChanged).toBe(captured);
+
+    // Calling the reference captured at mount runs the swapped-in item
+    // callback and the latest user handler, in that order.
+    act(() => captured(viewable('a')));
+    expect(log).toEqual(['run:a:1', 'user:second:1']);
+  });
+});
+
 describe('useIsFirst deps behavior', () => {
   test('fires on first-item transitions, not on deps changes', () => {
     const log: string[] = [];

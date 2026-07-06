@@ -18,7 +18,7 @@ import {
   type Store,
 } from './store';
 import type { Callback, KeyExtractor, OnViewableItemsChanged } from './types';
-import { defaultKeyExtractor, isFunction, parallelize } from './utils';
+import { defaultKeyExtractor, isFunction } from './utils';
 
 const ConfigurationContext = createContext<{ enabled?: boolean }>({
   enabled: true,
@@ -398,20 +398,32 @@ export function observe<L extends React.ComponentType<any>>(
         removeCallbackTasks.current = undefined;
       }, []);
 
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    const handleViewableItemsChanged = useCallback(
-      parallelize(
-        handleRemoveCallbackTasks,
-        handleViewableKeys,
-        handleFirstKey,
-        onViewableItemsChanged as OnViewableItemsChanged | undefined
-      ),
-      [
-        handleRemoveCallbackTasks,
-        handleViewableKeys,
-        handleFirstKey,
-        onViewableItemsChanged,
-      ]
+    // FlatList/FlashList capture `onViewableItemsChanged` once at mount and
+    // never observe later identities, so the composite handler must stay
+    // permanently stable and read the latest handlers from a ref at call
+    // time. Render-phase assignment is safe: the handlers only run from
+    // viewability events, never during render.
+    const viewabilityHandlersRef = useRef<
+      (OnViewableItemsChanged | undefined)[]
+    >([]);
+    viewabilityHandlersRef.current = [
+      handleRemoveCallbackTasks,
+      handleViewableKeys,
+      handleFirstKey,
+      onViewableItemsChanged as OnViewableItemsChanged | undefined,
+    ];
+
+    const handleViewableItemsChanged = useCallback<OnViewableItemsChanged>(
+      (info) => {
+        const handlers = viewabilityHandlersRef.current;
+        for (let i = 0; i < handlers.length; i++) {
+          const handler = handlers[i];
+          if (typeof handler === 'function') {
+            handler(info);
+          }
+        }
+      },
+      []
     );
 
     // Context values are memoized so that a re-render of this wrapper does
