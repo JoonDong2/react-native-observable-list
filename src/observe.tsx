@@ -20,6 +20,9 @@ import {
 import type { Callback, KeyExtractor, OnViewableItemsChanged } from './types';
 import { defaultKeyExtractor, isFunction } from './utils';
 
+// Stable fallback so that omitting deps does not allocate per render.
+const EMPTY_DEPS: any[] = [];
+
 const ConfigurationContext = createContext<{ enabled?: boolean }>({
   enabled: true,
 });
@@ -69,7 +72,7 @@ export const useInViewPort = (callback: Callback, deps?: any[]) => {
     replaceInViewPortCallback,
   } = useContext(CallbacksContext);
 
-  const finalDeps = Array.isArray(deps) ? deps : [];
+  const finalDeps = Array.isArray(deps) ? deps : EMPTY_DEPS;
 
   const registeredRef = useRef<{ key: any; callback: Callback }>();
   const cancelRemoveRef = useRef<CancelRemove>();
@@ -107,7 +110,7 @@ export const useIsFirst = (callback: Callback, deps?: any[]) => {
   const { addIsFirstCallback, removeIsFirstCallback, replaceIsFirstCallback } =
     useContext(CallbacksContext);
 
-  const finalDeps = Array.isArray(deps) ? deps : [];
+  const finalDeps = Array.isArray(deps) ? deps : EMPTY_DEPS;
 
   const registeredRef = useRef<{ key: any; callback: Callback }>();
   const cancelRemoveRef = useRef<CancelRemove>();
