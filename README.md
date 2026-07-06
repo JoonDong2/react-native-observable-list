@@ -111,6 +111,40 @@ Internally, `Observer` keeps both callbacks in refs and registers a single stabl
 
 So while the `deps` of `useInViewPort` [work differently from `useEffect`](#usage) (replace on change, never execute), `Observer` goes one step further: there are no `deps` to manage at all.
 
+## IsFirst
+
+`IsFirst` is a component wrapper around `useIsFirst` for places where you cannot call the hook directly. It renders its single child as-is (enforced with `React.Children.only`) and takes one callback.
+
+- `onFirst: () => void` (required): runs when the item becomes the first visible item.
+
+```js
+import { FlatList, View } from 'react-native';
+import { observe, IsFirst } from 'react-native-observable-list';
+
+const ObservableFlatList = observe(FlatList);
+
+const data = ['blue', 'yellow', 'green', 'orange'];
+
+const App = () => {
+  return (
+    <ObservableFlatList
+      data={data}
+      renderItem={({ item: color }) => (
+        <IsFirst
+          onFirst={() => {
+            console.log(`${color} is now the first visible item.`);
+          }}
+        >
+          <View style={{ backgroundColor: color, height: 500 }} />
+        </IsFirst>
+      )}
+    />
+  );
+};
+```
+
+Internally, `IsFirst` keeps the callback in a ref and registers a single stable wrapper with `useIsFirst(wrapper, [])`, the same structure as [`Observer`](#observer): changing the callback prop identity on re-render never re-registers anything, and the latest callback is always the one executed on first-item transitions.
+
 ## Examples
 
 install dependencies

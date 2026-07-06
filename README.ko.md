@@ -111,6 +111,40 @@ const App = () => {
 
 즉 `useInViewPort`의 `deps`가 [`useEffect`와 다르게 동작](#사용법)하는 것(변경 시 실행이 아니라 교체)에서 한 걸음 더 나아가, `Observer`는 관리할 `deps` 자체가 없는 형태입니다.
 
+## IsFirst
+
+`IsFirst`는 훅을 직접 호출할 수 없는 위치에서 컴포넌트로 감싸 사용하는 `useIsFirst` 래퍼입니다. 단일 child를 그대로 반환하며(`React.Children.only`로 강제), 콜백 하나를 받습니다.
+
+- `onFirst: () => void` (필수): 아이템이 첫 번째로 보이는 아이템이 될 때 실행됩니다.
+
+```js
+import { FlatList, View } from 'react-native';
+import { observe, IsFirst } from 'react-native-observable-list';
+
+const ObservableFlatList = observe(FlatList);
+
+const data = ['blue', 'yellow', 'green', 'orange'];
+
+const App = () => {
+  return (
+    <ObservableFlatList
+      data={data}
+      renderItem={({ item: color }) => (
+        <IsFirst
+          onFirst={() => {
+            console.log(`${color}가 첫 번째로 보이는 아이템이 되었습니다.`);
+          }}
+        >
+          <View style={{ backgroundColor: color, height: 500 }} />
+        </IsFirst>
+      )}
+    />
+  );
+};
+```
+
+내부적으로 `IsFirst`는 콜백을 ref에 보관하고 `useIsFirst(wrapper, [])`로 안정된 래퍼 하나만 등록합니다. [`Observer`](#observer)와 동일한 구조로, 리렌더로 콜백 prop identity가 바뀌어도 재등록이 일어나지 않고, 첫 번째 아이템 전환 시점에는 항상 최신 콜백이 실행됩니다.
+
 ## 예제
 
 의존성 설치
