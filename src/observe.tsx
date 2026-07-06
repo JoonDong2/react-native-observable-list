@@ -176,7 +176,7 @@ export function observe<L extends React.ComponentType<any>>(
           item,
           index
         );
-        if (extractedKey == null) {
+        if (extractedKey === undefined || extractedKey === null) {
           if (__DEV__ && !warnedUndefinedKey.current) {
             warnedUndefinedKey.current = true;
             console.warn(
