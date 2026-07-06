@@ -255,9 +255,9 @@ const Example4 = () => {
 
 ## [key](./src/observe.tsx#310-L312)
 
-기본적으로 아이템 객체 자체가 가시성 상태를 저장하는 `key`로 사용됩니다.
+`keyExtractor`가 제공되면 그 반환값이 가시성 상태를 저장하는 `key`로 사용됩니다. `FlatList`와 동일하게 `(item, index)` 형태로 호출됩니다.
 
-다만 `keyExtractor`가 제공되면 해당 함수의 반환값이 key로 사용됩니다.
+`keyExtractor`가 없으면 FlatList의 기본 key 추출과 동일한 규칙으로 key를 추출합니다. `item.key`가 있으면 그 값, 없으면 `item.id`, 둘 다 없으면 `String(index)`가 사용됩니다.
 
 ## 알려진 이슈
 

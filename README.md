@@ -255,9 +255,9 @@ const Example4 = () => {
 
 ## [key](./src/observe.tsx#310-L312)
 
-The item object is used as the `key` to store its visibility status by default.
+If a `keyExtractor` is provided, its return value is used as the `key` to store visibility status. It is called with `(item, index)`, the same contract as `FlatList`.
 
-However, if a `keyExtractor` is provided, the return value of that function is used as the key instead.
+Without a `keyExtractor`, keys are extracted with the same rules as FlatList's default key extractor: `item.key` if present, then `item.id`, then `String(index)`.
 
 ## Known Issue
 
