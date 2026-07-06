@@ -9,6 +9,7 @@ function FakeList(props: any) {
   listProps = props;
   return (
     <>
+      {props.probe}
       {props.data.map((item: any, index: number) => (
         <React.Fragment key={String(item)}>
           {props.renderItem({ item, index })}
@@ -301,6 +302,39 @@ describe('falsy item keys', () => {
 
     act(() => listProps.onViewableItemsChanged(viewable([1, 1])));
     expect(log).toEqual(['first:0:0', 'unfirst:0:0', 'first:1:0']);
+  });
+});
+
+describe('callbacks context value stability', () => {
+  // Rendered by FakeList outside any item: it subscribes to the callbacks
+  // context (via useInViewPort) and to the item context default value,
+  // which is a module constant. So a re-render of this memoized probe can
+  // only come from a callbacks context value identity change.
+  const Probe = React.memo(function Probe({ log }: { log: string[] }) {
+    log.push('render');
+    useInViewPort(() => {});
+    return null;
+  });
+
+  test('wrapper re-render does not re-render a memoized consumer', () => {
+    const probeLog: string[] = [];
+    const itemLog: string[] = [];
+    const ui = (extra: number) => (
+      <ObservableList
+        data={['a']}
+        extra={extra}
+        probe={<Probe log={probeLog} />}
+        renderItem={({ item }: any) => (
+          <InViewPortItem id={item} dep={0} log={itemLog} />
+        )}
+      />
+    );
+
+    const screen = render(ui(0));
+    expect(probeLog).toEqual(['render']);
+
+    screen.update(ui(1));
+    expect(probeLog).toEqual(['render']);
   });
 });
 

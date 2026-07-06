@@ -424,63 +424,49 @@ export function observe<L extends React.ComponentType<any>>(
       [isInViewPortRecursively]
     );
 
+    const callbacksValue = useMemo(
+      () => ({
+        addInViewPortCallback: (itemKey: any, callback: Callback) =>
+          addCallbackOrClean(inViewPortStore, itemKey, callback),
+        removeInViewPortCallback: (itemKey: any, callback: Callback) =>
+          reserveRemoveCallbackAndClean(inViewPortStore, itemKey, callback),
+        replaceInViewPortCallback: (
+          itemKey: any,
+          oldCallback: Callback,
+          newCallback: Callback
+        ) =>
+          replaceCallbackOrAdd(
+            inViewPortStore,
+            itemKey,
+            oldCallback,
+            newCallback
+          ),
+        addIsFirstCallback: (itemKey: any, callback: Callback) =>
+          addCallbackOrClean(isFirstStore, itemKey, callback),
+        removeIsFirstCallback: (itemKey: any, callback: Callback) =>
+          reserveRemoveCallbackAndClean(isFirstStore, itemKey, callback),
+        replaceIsFirstCallback: (
+          itemKey: any,
+          oldCallback: Callback,
+          newCallback: Callback
+        ) =>
+          replaceCallbackOrAdd(isFirstStore, itemKey, oldCallback, newCallback),
+      }),
+      [
+        addCallbackOrClean,
+        replaceCallbackOrAdd,
+        reserveRemoveCallbackAndClean,
+        inViewPortStore,
+        isFirstStore,
+      ]
+    );
+
     const ListComponent = List as any;
 
     return (
       <ConfigurationContext.Provider value={configurationValue}>
         <IsInViewPortContext.Provider value={isInViewPortValue}>
-          <CallbacksContext.Provider
-            value={{
-              addInViewPortCallback: useCallback(
-                (itemKey: any, callback: Callback) =>
-                  addCallbackOrClean(inViewPortStore, itemKey, callback),
-                [addCallbackOrClean, inViewPortStore]
-              ),
-              removeInViewPortCallback: useCallback(
-                (itemKey: any, callback: Callback) =>
-                  reserveRemoveCallbackAndClean(
-                    inViewPortStore,
-                    itemKey,
-                    callback
-                  ),
-                [reserveRemoveCallbackAndClean, inViewPortStore]
-              ),
-              replaceInViewPortCallback: useCallback(
-                (itemKey: any, oldCallback: Callback, newCallback: Callback) =>
-                  replaceCallbackOrAdd(
-                    inViewPortStore,
-                    itemKey,
-                    oldCallback,
-                    newCallback
-                  ),
-                [replaceCallbackOrAdd, inViewPortStore]
-              ),
-              addIsFirstCallback: useCallback(
-                (itemKey: any, callback: Callback) =>
-                  addCallbackOrClean(isFirstStore, itemKey, callback),
-                [addCallbackOrClean, isFirstStore]
-              ),
-              removeIsFirstCallback: useCallback(
-                (itemKey: any, callback: Callback) =>
-                  reserveRemoveCallbackAndClean(
-                    isFirstStore,
-                    itemKey,
-                    callback
-                  ),
-                [reserveRemoveCallbackAndClean, isFirstStore]
-              ),
-              replaceIsFirstCallback: useCallback(
-                (itemKey: any, oldCallback: Callback, newCallback: Callback) =>
-                  replaceCallbackOrAdd(
-                    isFirstStore,
-                    itemKey,
-                    oldCallback,
-                    newCallback
-                  ),
-                [replaceCallbackOrAdd, isFirstStore]
-              ),
-            }}
-          >
+          <CallbacksContext.Provider value={callbacksValue}>
             <ListComponent
               {...props}
               ref={ref}
