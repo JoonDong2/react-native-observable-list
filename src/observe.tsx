@@ -415,15 +415,20 @@ export function observe<L extends React.ComponentType<any>>(
       ]
     );
 
+    // Context values are memoized so that a re-render of this wrapper does
+    // not re-render every consumer (items, nested lists) through context.
+    const configurationValue = useMemo(() => ({ enabled }), [enabled]);
+
+    const isInViewPortValue = useMemo(
+      () => ({ isInViewPort: isInViewPortRecursively }),
+      [isInViewPortRecursively]
+    );
+
     const ListComponent = List as any;
 
     return (
-      <ConfigurationContext.Provider value={{ enabled }}>
-        <IsInViewPortContext.Provider
-          value={{
-            isInViewPort: isInViewPortRecursively,
-          }}
-        >
+      <ConfigurationContext.Provider value={configurationValue}>
+        <IsInViewPortContext.Provider value={isInViewPortValue}>
           <CallbacksContext.Provider
             value={{
               addInViewPortCallback: useCallback(
