@@ -1,5 +1,5 @@
 /* eslint-disable react-native/no-inline-styles */
-import { useRef, useState, type PropsWithChildren } from 'react';
+import { useRef, useState } from 'react';
 import {
   FlatList,
   Pressable,
@@ -9,7 +9,7 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import { observe, useIsFirst } from 'react-native-observable-list';
+import { observe, IsFirst } from 'react-native-observable-list';
 import {
   SafeAreaProvider,
   useSafeAreaInsets,
@@ -19,16 +19,6 @@ const ObservableFlatList = observe(FlatList);
 
 const Item = ({ color, height = 500 }: { color: string; height?: number }) => {
   return <View style={{ backgroundColor: color, height }} />;
-};
-
-const IsFirst = ({
-  children,
-  onFirst,
-}: PropsWithChildren<{ onFirst: () => void }>) => {
-  useIsFirst(() => {
-    onFirst();
-  }, []);
-  return children;
 };
 
 const Tab = ({
