@@ -3,6 +3,7 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -31,6 +32,11 @@ const ConfigurationContext = createContext<{ enabled?: boolean }>({
 // list: a header, a footer and an empty slot are not items, so a list or a hook
 // in there belongs to whatever surrounds the list.
 const ItemContext = createContext<MountedItem | undefined>(undefined);
+
+// Runs before the effects of all children. Whatever events read is stored here
+// and not during render, because React may throw a render away.
+// React 17 does not have `useInsertionEffect`.
+const useCommitEffect = React.useInsertionEffect ?? useLayoutEffect;
 
 class RecyclingObserver extends React.Component<{
   item: MountedItem;
@@ -108,14 +114,17 @@ export const useIsFirst = (callback: Callback, deps?: any[]) => {
 
 /**
  * A ref to the latest value for the current item. A recycled cell gets a new
- * ref, so callbacks of the previous item keep the item's own value.
+ * one: in a hidden `Activity` the previous item leaves after the next one has
+ * rendered, and must not call the callback of that item.
  */
 export const useItemRef = <T,>(value: T) => {
   const item = useContext(ItemContext);
   // The ref belongs to the item, and the value is assigned right below.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const ref = useMemo(() => ({ current: value }), [item]);
-  ref.current = value;
+  useCommitEffect(() => {
+    ref.current = value;
+  });
   return ref;
 };
 
@@ -195,9 +204,12 @@ export function observe(List: React.ComponentType<any>): any {
     // `$$enabled` is deprecated. Use `observeEnabled` instead.
     const selfEnabled = observeEnabled ?? $$enabled;
     const enabled = parentEnabled && selfEnabled !== false ? true : false;
-    // Assigned during render, because effects of the items run before those of
-    // the list and need the new value already.
-    list.enabled = enabled;
+
+    const latestRef = useRef({ finalKeyExtractor, onViewableItemsChanged });
+    useCommitEffect(() => {
+      list.enabled = enabled;
+      latestRef.current = { finalKeyExtractor, onViewableItemsChanged };
+    });
 
     // No cleanup on purpose: unmounting the list must not run any callback.
     useEffect(() => sync(list), [enabled, list]);
@@ -211,12 +223,7 @@ export function observe(List: React.ComponentType<any>): any {
 
     // FlashList captures `onViewableItemsChanged` once at mount and never
     // observes later identities, so the handler must stay permanently stable
-    // and read the latest values from a ref at call time. Render-phase
-    // assignment is safe: the handler only runs from viewability events, never
-    // during render.
-    const latestRef = useRef({ finalKeyExtractor, onViewableItemsChanged });
-    latestRef.current = { finalKeyExtractor, onViewableItemsChanged };
-
+    // and read the latest values from a ref at call time.
     const handleViewableItemsChanged = useCallback<OnViewableItemsChanged>(
       (info) => {
         const latest = latestRef.current;

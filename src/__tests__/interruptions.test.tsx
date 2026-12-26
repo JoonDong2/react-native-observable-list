@@ -1,8 +1,14 @@
 // 콜백이 실행되는 도중에 렌더링, 다음 이벤트, 예외가 끼어들어도 진입과 이탈의 짝이 맞는지 검증하는 테스트
-import { StrictMode, useState, type ReactElement } from 'react';
+import {
+  startTransition,
+  StrictMode,
+  Suspense,
+  useState,
+  type ReactElement,
+} from 'react';
 import { act } from '@testing-library/react-native';
 import { create, type ReactTestRenderer } from 'react-test-renderer';
-import { useInViewPort } from '../index';
+import { IsFirst, Observer, useInViewPort } from '../index';
 import {
   emitViewable,
   Item,
@@ -173,4 +179,52 @@ test('effects that StrictMode runs twice enter once', () => {
 
   showItems('list');
   expect(log).toEqual(['leave a']);
+});
+
+test('a render that React does not finish changes nothing', async () => {
+  const log: string[] = [];
+  const neverLoaded = new Promise(() => {});
+  const LoadingScreen = () => {
+    throw neverLoaded;
+  };
+  let openScreen = (_name: string) => {};
+  const App = () => {
+    const [screenName, setScreenName] = useState('feed');
+    openScreen = setScreenName;
+    const add = (event: string) => log.push(`${event} on ${screenName}`);
+    return (
+      <>
+        <ObservableList
+          name="list"
+          data={['a', 'b']}
+          observeEnabled={screenName === 'feed'}
+          onViewableItemsChanged={() => add('event')}
+          renderItem={({ item }: any) => (
+            <Observer
+              onInViewPort={() => add(`enter ${item}`)}
+              onOutOfViewPort={() => add(`leave ${item}`)}
+            >
+              <IsFirst onFirst={() => add(`first ${item}`)}>
+                <Item id={item} log={[]} />
+              </IsFirst>
+            </Observer>
+          )}
+        />
+        <Suspense>{screenName === 'other' ? <LoadingScreen /> : null}</Suspense>
+      </>
+    );
+  };
+  mount(<App />, { unstable_isConcurrent: true });
+  showItems('list', 'a');
+  log.length = 0;
+
+  // The feed stays on the screen until the other one is loaded.
+  await act(async () => startTransition(() => openScreen('other')));
+  showItems('list', 'b');
+  expect(log).toEqual([
+    'enter b on feed',
+    'leave a on feed',
+    'first b on feed',
+    'event on feed',
+  ]);
 });
