@@ -35,6 +35,15 @@ jobs:
       - name: Install dependencies
         run: yarn install --immutable
 
+      - name: Lint files
+        run: yarn lint
+
+      - name: Typecheck files
+        run: yarn typecheck
+
+      - name: Run unit tests
+        run: yarn test
+
       - name: Build
         run: yarn prepare
 
