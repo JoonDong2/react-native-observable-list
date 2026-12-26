@@ -117,6 +117,22 @@ describe('useInViewPort deps behavior', () => {
   });
 });
 
+test('items that enter run before items that leave in the same event', () => {
+  const log: string[] = [];
+  render(
+    <ObservableList
+      data={['a', 'b']}
+      renderItem={({ item }: any) => (
+        <InViewPortItem id={item} dep={0} log={log} />
+      )}
+    />
+  );
+  act(() => listProps.onViewableItemsChanged(viewable('a')));
+
+  act(() => listProps.onViewableItemsChanged(viewable(['b', 1])));
+  expect(log).toEqual(['run:a:0', 'run:b:0', 'clean:a:0']);
+});
+
 describe('observeEnabled', () => {
   const ui = (log: string[], data: string[], enabled: boolean, dep = 0) => (
     <ObservableList

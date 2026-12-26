@@ -62,7 +62,7 @@ test('items enter and leave while the list scrolls', () => {
   expect(log.splice(0)).toEqual(['enter a', 'enter b', 'first a']);
 
   scrollTo('list', 100);
-  expect(log.sort()).toEqual(['enter c', 'first b', 'leave a', 'not first a']);
+  expect(log).toEqual(['enter c', 'leave a', 'not first a', 'first b']);
 });
 
 test('a list in a row and a list in the header follow the outer list', () => {

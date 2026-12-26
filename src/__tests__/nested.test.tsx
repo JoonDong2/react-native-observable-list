@@ -146,7 +146,7 @@ describe('a list outside the rows of another observable list', () => {
       showItems('carousel', 'p');
       expect(log.splice(0)).toEqual(['enter p']);
       showItems('carousel', 'q');
-      expect(log.sort()).toEqual(['enter q', 'leave p']);
+      expect(log).toEqual(['enter q', 'leave p']);
     }
   );
 
