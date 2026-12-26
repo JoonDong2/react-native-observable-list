@@ -32,20 +32,20 @@ npm install react-native-observable-list
 
 You can use the `useInViewPort` hook anywhere within the item to register an event handler that will trigger when the item enters or leaves the viewport.
 
-The optional `deps` array of `useInViewPort` and `useIsFirst` does not work like `useEffect` dependencies. When `deps` change, the callback is not executed but re-registered: the registered callback is simply replaced with a new one that captures the latest values, and execution is still driven by viewport enter/leave events.
+The optional `deps` array of `useInViewPort` and `useIsFirst` does not work like `useEffect` dependencies. When `deps` change, the callback is not executed but re-registered: the registered callback is simply replaced with a new one that captures the latest values, and execution is still driven by viewport enter/leave events. If you omit `deps`, the callback of the first render stays registered, as if you had passed `[]`, so pass every value that the callback uses.
 
-The newly created component with `observe` will have an `observeEnabled` (optional, default is true) property.
+The newly created component with `observe` will have an `observeEnabled` (optional, default is true) property. Its other props are those of the original list, and TypeScript still infers the item type from `data`.
 
 > `$$enabled` is deprecated. It still works as a fallback when `observeEnabled` is not set, but it will be removed in a future major release.
 
 ```js
-import { FlatList } from 'react-native';
+import { FlatList, View } from 'react-native';
 import { observe, useInViewPort } from 'react-native-observable-list';
 import { useIsFocused } from '@react-navigation/native';
 
 const ObservableFlatList = observe(FlatList);
 
-const data = Array.from({ length: 100 });
+const data = Array.from({ length: 100 }, (_, i) => i);
 
 const Item = ({ id }) => {
   // The callback is re-registered whenever deps change.
@@ -56,7 +56,7 @@ const Item = ({ id }) => {
     return () => {
       console.log(`id: ${id} has been hidden.`);
     };
-  }, []);
+  }, [id]);
   return <View style={{ height: 100 }} />;
 };
 
@@ -66,7 +66,7 @@ const App = () => {
     <ObservableFlatList
       observeEnabled={isFocused} // if you need
       data={data}
-      renderItem={() => <Item />}
+      renderItem={({ item }) => <Item id={item} />}
     />
   );
 };
@@ -107,7 +107,7 @@ const App = () => {
 };
 ```
 
-Internally, `Observer` keeps both callbacks in refs and registers a single stable wrapper with `useInViewPort(wrapper, [])`. Because `deps` is fixed to `[]`, changing the callback prop identities on re-render never re-registers (replaces) the callback — execution timing is decided by viewport enter/leave events only, and the latest callbacks are always the ones executed. The value returned on enter is captured per cycle and handed to the latest `onOutOfViewPort` on leave.
+Internally, `Observer` keeps both callbacks in refs and registers a single stable wrapper with `useInViewPort(wrapper, [])`. Because `deps` is fixed to `[]`, changing the callback prop identities on re-render never re-registers (replaces) the callback — execution timing is decided by viewport enter/leave events only, and the latest callbacks are always the ones executed. The value returned on enter is captured per cycle and handed to the latest `onOutOfViewPort` on leave. In a recycled `FlashList` cell, this is the callback of the item that left, not of the item that took its place.
 
 So while the `deps` of `useInViewPort` [work differently from `useEffect`](#usage) (replace on change, never execute), `Observer` goes one step further: there are no `deps` to manage at all.
 
@@ -174,6 +174,7 @@ It supports both reverse and forward nesting.
 It can also be used with containers that do not have the `onViewableItemsChanged` and renderItem props.
 
 ```js
+import type { ViewToken } from 'react-native';
 import { observe } from 'react-native-observable-list';
 import Carousel, {
   type TCarouselProps,
@@ -198,7 +199,9 @@ function ViewableCarousel<T>(
         const item = props.data[index];
         props.onViewableItemsChanged?.({
           changed: [],
-          viewableItems: [{ item, index, isViewable: true, key: undefined }],
+          viewableItems: [
+            { item, index, isViewable: true, key: String(index) },
+          ],
         });
         props.onProgressChange?.(offsetProgress, absoluteProgress);
       }}
@@ -240,7 +243,7 @@ const Example3 = () => {
 
 ## [Example4](./example/src/Example4.tsx) (Detect First Item)
 
-The callback function registered with the useIsFirst hook is triggered when the first item changes.
+The callback function registered with the useIsFirst hook is triggered when the first item changes. The example app uses the [`IsFirst`](#isfirst) component, which wraps this hook.
 
 ```js
 import { useState } from 'react';
@@ -287,11 +290,13 @@ const Example4 = () => {
 };
 ```
 
-## [key](./src/observe.tsx#310-L312)
+## [key](./src/utils.ts)
 
 If a `keyExtractor` is provided, its return value is used as the `key` to store visibility status. It is called with `(item, index)`, the same contract as `FlatList`.
 
 Without a `keyExtractor`, keys are extracted with the same rules as FlatList's default key extractor: `item.key` if present, then `item.id`, then `String(index)`.
+
+Keys must be unique within the whole list, because items with the same key are tracked as one item. In a `SectionList`, this includes items of different sections.
 
 ## Known Issue
 
@@ -308,7 +313,7 @@ const Item = ({ id }: any) => {
     return () => {
       console.log(`${id} unmount !!`); // executed on FlatList
     };
-  });
+  }, [id]);
 
   const [hide, setHide] = useState(false);
 
@@ -323,19 +328,7 @@ const Item = ({ id }: any) => {
 };
 ```
 
-Therefore, the cleanup function of useInViewPort was not designed to run when unmounted, but depending on the situation, it may still run during unmounting.
-
-### Type Cast
-
-I was unable to cast the input type directly to add the `observeEnabled` property.
-
-Despite trying various casting methods, both `FlatList` and `FlashList` could not infer the item type.
-
-As a result, I had to [override the property that uses the item type in props](./src/observe.tsx#L352-L392).
-
-Therefore, while there should be no issue when wrapping `FlatList`, if you wrap a custom component (e.g., [`Example2`](#example2-react-native-reanimated-carousel)), newly added properties like `getItemLayout`, `CellRendererComponent`, and `getItemType` might be recognized by the newly created component.
-
-You may need to check if the original component has the same properties and override them as needed, like in `Example2`.
+The cleanup function of `useInViewPort` is for items that leave the viewport, not for unmounting. If a component unmounts while its item is visible, for example because you removed the item from `data`, the cleanup function usually does not run. It only runs if the list reports the change before React has finished unmounting, and it never runs later. To clean something up on unmount, use `useEffect`.
 
 ### Observable Lists Must Connect to the Root
 
@@ -376,6 +369,21 @@ const Example1 = () => {
 };
 ```
 
+A list inside `ListHeaderComponent`, `ListFooterComponent` or `ListEmptyComponent` is not in an item of the outer list, so it is tracked like a list next to the outer one. Its items enter even if the outer list has not scrolled to it yet, and they do not leave when the outer list scrolls it off the screen. `observeEnabled` of the outer list still applies to it.
+
+### Changing `data`
+
+`observe` only knows what the list reports through `onViewableItemsChanged`, and lists do not always report a change of `data` the way you might expect.
+
+- `FlatList` reports nothing when `data` becomes empty, so the previous items still count as visible. If you fill the list again and one of them ends up below the viewport, it enters and then leaves. To avoid this, give the list a new `key` when you clear it.
+- `FlatList` measures the visible items again when you add items above them, and leaves them out of its reports until then. The visible items leave and enter again. This does not happen with `getItemLayout`.
+- `FlashList` without a `keyExtractor` moves the visible items to other cells when you add items above them. The visible items leave and enter again. This does not happen with a `keyExtractor`.
+- `FlashList` reports nothing while the visible indexes stay the same. If you replace the visible items with others, the old ones leave, but the new ones do not enter until the next report, usually when the user scrolls. To avoid this, call `recomputeViewableItems()` on the ref of the list (FlashList 2) or give the list a new `key`.
+
+### `viewabilityConfigCallbackPairs`
+
+`FlatList` throws an error if it receives both `onViewableItemsChanged` and `viewabilityConfigCallbackPairs`. `observe` always passes `onViewableItemsChanged`, so you cannot use `viewabilityConfigCallbackPairs` with an observed `FlatList`. Use `viewabilityConfig` and `onViewableItemsChanged` instead.
+
 ### Sticky
 
 `FlatList` excludes items that start being managed as Sticky Headers from `viewableItems`.
@@ -390,7 +398,7 @@ Because of this, items may appear twice and be perceived as disappearing.
 
 In FlashList, sticky items are duplicated and overlaid with an absolute position.
 
-This may cause state changes to not function properly. As a result, [`Example 4`](./example//src/Example4.tsx) will not work when using `FlashList`.
+This may cause state changes to not function properly. As a result, [`Example 4`](./example/src/Example4.tsx) will not work when using `FlashList`.
 
 Additionally, since sticky headers in `FlashList` are treated as items outside of the list, any item being tracked as the first header will be considered "first" once it scrolls up by the height of the sticky header.
 
