@@ -81,6 +81,19 @@ export const useIsFirst = (callback: Callback, deps?: any[]) => {
   useRegistration(useContext(ListContext)?.registerIsFirst, callback, deps);
 };
 
+/**
+ * A ref to the latest value rendered for the current item. A recycled cell
+ * gets a new ref, so callbacks of the previous item keep the item's own value.
+ */
+export const useItemRef = <T,>(value: T) => {
+  const itemKey = useContext(ItemKeyContext);
+  // The ref belongs to the item, and the value is assigned right below.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const ref = useMemo(() => ({ current: value }), [itemKey]);
+  ref.current = value;
+  return ref;
+};
+
 export function observe<L extends React.ComponentType<any>>(
   List: L &
     (
