@@ -5,10 +5,11 @@ import React, {
   useEffect,
   useLayoutEffect,
   useMemo,
+  useReducer,
   useRef,
   useState,
 } from 'react';
-import { createReportReader } from './reportReader';
+import { createReportReader, type ReportReader } from './reportReader';
 import {
   addContent,
   createList,
@@ -63,17 +64,32 @@ class RecyclingObserver extends React.Component<{
 
 const ItemProvider = ({
   itemKey,
+  dataItem,
+  index,
   list,
+  reportReader,
   children,
 }: {
   itemKey: any;
+  dataItem: unknown;
+  index: number;
   list: MountedList;
+  reportReader: ReportReader;
   children: React.ReactNode;
 }) => {
   const parent = useContext(ItemContext);
   const item = useMemo<MountedItem>(
     () => ({ key: itemKey, list, parent, isRecycled: false }),
     [itemKey, list, parent]
+  );
+  useCommitEffect(
+    () => reportReader.addCell({ key: itemKey, item: dataItem, index }),
+    [dataItem, index, itemKey, reportReader]
+  );
+  // The list can render its cells without a render of the component around it.
+  useEffect(
+    () => reportReader.followCells(),
+    [dataItem, index, itemKey, reportReader]
   );
   return (
     <RecyclingObserver item={item}>
@@ -222,7 +238,11 @@ export function observe(List: React.ComponentType<any>): any {
       keyExtractor: finalKeyExtractor,
       onViewableItemsChanged,
     };
-    const [reportReader] = useState(() => createReportReader(list, listProps));
+    // A new `renderItem` makes FlashList 2 render the items that only moved.
+    const [renderId, renderCellsAgain] = useReducer((id: number) => id + 1, 0);
+    const [reportReader] = useState(() =>
+      createReportReader(list, listProps, renderCellsAgain)
+    );
 
     useCommitEffect(() => {
       list.enabled = enabled;
@@ -232,7 +252,8 @@ export function observe(List: React.ComponentType<any>): any {
     // No cleanup on purpose: unmounting the list must not run any callback.
     useEffect(() => sync(list), [enabled, list]);
 
-    useEffect(() => reportReader.followItems());
+    useEffect(() => reportReader.followCells());
+    useEffect(() => reportReader.followData(), [props.data, reportReader]);
     useEffect(() => reportReader.stopWaiting, [reportReader]);
 
     // The items of a nested list enter and leave with the item around it.
@@ -273,13 +294,17 @@ export function observe(List: React.ComponentType<any>): any {
               return (
                 <ItemProvider
                   list={list}
+                  reportReader={reportReader}
                   itemKey={finalKeyExtractor(itemProps.item, itemProps.index)}
+                  dataItem={itemProps.item}
+                  index={itemProps.index}
                 >
                   {renderItem(itemProps)}
                 </ItemProvider>
               );
             },
-            [finalKeyExtractor, list, renderItem]
+            // eslint-disable-next-line react-hooks/exhaustive-deps
+            [finalKeyExtractor, list, renderItem, renderId, reportReader]
           )}
         />
       </ConfigurationContext.Provider>

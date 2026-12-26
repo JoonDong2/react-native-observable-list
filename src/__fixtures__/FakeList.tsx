@@ -5,21 +5,44 @@ import { observe, useInViewPort, useIsFirst } from '../index';
 
 const propsByListName = new Map<string, any>();
 
+const CellThatKeepsMovedItem = React.memo(
+  ({ item, index, renderItem }: any) => renderItem({ item, index }),
+  (previous, next) =>
+    previous.item === next.item && previous.renderItem === next.renderItem
+);
+
 // With `recycle` a cell belongs to its position, so changing the data gives a
 // mounted cell another item, as in FlashList. Without it a cell belongs to its
-// item, as in FlatList. With `rendersNewDataOnly` the cells ignore every other
-// change, as in FlashList 1. `measured` adds the hidden copy of an item that a
-// horizontal FlashList measures.
+// item, as in FlatList. With `keepsMovedItems` it belongs to its item as well,
+// but is not rendered again when that only moves, as in FlashList 2. With
+// `rendersNewDataOnly` the cells ignore every other change, as in FlashList 1.
+// `measured` adds the hidden copy of an item that a horizontal FlashList
+// measures. `rendered` are the first and the last place that have a cell, if that
+// is not every place.
 export function FakeList(props: any) {
   propsByListName.set(props.name, props);
   const data = props.data ?? [];
+  const [first, last] = props.rendered ?? [0, data.length - 1];
   const cells = useMemo(
     () =>
-      data.map((item: string, index: number) => (
-        <React.Fragment key={props.recycle ? index : item}>
-          {props.renderItem({ item, index })}
-        </React.Fragment>
-      )),
+      data.slice(first, last + 1).map((item: string, place: number) => {
+        const index = first + place;
+        if (props.keepsMovedItems) {
+          return (
+            <CellThatKeepsMovedItem
+              key={item}
+              item={item}
+              index={index}
+              renderItem={props.renderItem}
+            />
+          );
+        }
+        return (
+          <React.Fragment key={props.recycle ? index : item}>
+            {props.renderItem({ item, index })}
+          </React.Fragment>
+        );
+      }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [props.rendersNewDataOnly ? props.data : props]
   );
@@ -50,7 +73,7 @@ export function ObservableList(props: any) {
 // Reports the visible items of a list outside `act`, as a timer or a native
 // event does.
 export const emitViewable = (listName: string, ...items: string[]) => {
-  const { data, onViewableItemsChanged, recycle } =
+  const { data, onViewableItemsChanged, recycle, keepsMovedItems } =
     propsByListName.get(listName);
   onViewableItemsChanged({
     viewableItems: items.map((item) => ({
@@ -59,7 +82,7 @@ export const emitViewable = (listName: string, ...items: string[]) => {
       key: item,
       isViewable: true,
       // Only FlashList adds it.
-      ...(recycle ? { timestamp: Date.now() } : null),
+      ...(recycle || keepsMovedItems ? { timestamp: Date.now() } : null),
     })),
     changed: [],
   });
