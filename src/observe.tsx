@@ -7,14 +7,14 @@ import React, {
   useRef,
 } from 'react';
 import {
-  addCallback,
-  addClean,
-  consumeCallbacks,
-  consumeCleans,
-  removeCallback,
-  removeClean,
-  replaceCallback,
-  useStore,
+  addRegistration,
+  createRegistration,
+  enter,
+  enterItem,
+  leave,
+  leaveItem,
+  removeRegistration,
+  type Registration,
   type Store,
 } from './store';
 import type { Callback, KeyExtractor, OnViewableItemsChanged } from './types';
@@ -27,120 +27,57 @@ const ConfigurationContext = createContext<{ enabled?: boolean }>({
   enabled: true,
 });
 
-type CancelRemove = (() => void) | undefined;
+type Register = (itemKey: any, registration: Registration) => () => void;
 
-const CallbacksContext = createContext<{
-  addInViewPortCallback: (key: any, callback: Callback) => void;
-  removeInViewPortCallback: (key: any, callback: Callback) => CancelRemove;
-  replaceInViewPortCallback: (
-    key: any,
-    oldCallback: Callback,
-    newCallback: Callback
-  ) => void;
-  addIsFirstCallback: (key: any, callback: Callback) => void;
-  removeIsFirstCallback: (key: any, callback: Callback) => CancelRemove;
-  replaceIsFirstCallback: (
-    key: any,
-    oldCallback: Callback,
-    newCallback: Callback
-  ) => void;
-}>({
-  addInViewPortCallback: () => {},
-  removeInViewPortCallback: () => undefined,
-  replaceInViewPortCallback: () => {},
-  addIsFirstCallback: () => {},
-  removeIsFirstCallback: () => undefined,
-  replaceIsFirstCallback: () => {},
-});
-
-const IsInViewPortContext = createContext<{
-  isInViewPort: (key: any) => boolean | undefined;
-}>({
-  isInViewPort: () => undefined,
-});
+const ListContext = createContext<
+  | {
+      registerInViewPort: Register;
+      registerIsFirst: Register;
+      isInViewPort: (itemKey: any) => boolean;
+    }
+  | undefined
+>(undefined);
 
 // Holds the item key itself (compared by value), so that cell re-renders
 // do not push a fresh context value into memoized subtrees. `undefined`
 // means "not an item of an observable list".
-const ItemContext = createContext<any>(undefined);
+const ItemKeyContext = createContext<any>(undefined);
 
-export const useInViewPort = (callback: Callback, deps?: any[]) => {
-  const key = useContext(ItemContext);
-  const {
-    addInViewPortCallback,
-    removeInViewPortCallback,
-    replaceInViewPortCallback,
-  } = useContext(CallbacksContext);
-
+const useRegistration = (
+  register: Register | undefined,
+  callback: Callback,
+  deps: any[] | undefined
+) => {
+  const itemKey = useContext(ItemKeyContext);
   const finalDeps = Array.isArray(deps) ? deps : EMPTY_DEPS;
-
-  const registeredRef = useRef<{ key: any; callback: Callback }>();
-  const cancelRemoveRef = useRef<CancelRemove>();
+  const currentRef = useRef<{ itemKey: any; registration: Registration }>();
 
   useEffect(() => {
-    if (key === undefined) return; // If it is not an item of observable list.
-    const registered = registeredRef.current;
-    if (registered && registered.key === key) {
-      // deps changed: swap the registered callback in place so that
-      // re-registration never affects when callbacks run.
-      cancelRemoveRef.current?.();
-      replaceInViewPortCallback(key, registered.callback, callback);
+    // If it is not an item of observable list.
+    if (!register || itemKey === undefined) return;
+    let current = currentRef.current;
+    if (current && current.itemKey === itemKey) {
+      // deps changed: swap the callback in place, so that deps changes never
+      // affect when callbacks run.
+      current.registration.callback = callback;
     } else {
-      addInViewPortCallback(key, callback);
+      // The cell was recycled: the item that it showed before is gone.
+      if (current) leave(current.registration);
+      current = { itemKey, registration: createRegistration(callback) };
+      currentRef.current = current;
     }
-    cancelRemoveRef.current = undefined;
-    registeredRef.current = { key, callback };
-    return () => {
-      cancelRemoveRef.current = removeInViewPortCallback(key, callback);
-    };
+    return register(itemKey, current.registration);
     // The callback depends on deps.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    key,
-    addInViewPortCallback,
-    removeInViewPortCallback,
-    replaceInViewPortCallback,
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    ...finalDeps,
-  ]);
+  }, [itemKey, register, ...finalDeps]);
+};
+
+export const useInViewPort = (callback: Callback, deps?: any[]) => {
+  useRegistration(useContext(ListContext)?.registerInViewPort, callback, deps);
 };
 
 export const useIsFirst = (callback: Callback, deps?: any[]) => {
-  const key = useContext(ItemContext);
-  const { addIsFirstCallback, removeIsFirstCallback, replaceIsFirstCallback } =
-    useContext(CallbacksContext);
-
-  const finalDeps = Array.isArray(deps) ? deps : EMPTY_DEPS;
-
-  const registeredRef = useRef<{ key: any; callback: Callback }>();
-  const cancelRemoveRef = useRef<CancelRemove>();
-
-  useEffect(() => {
-    if (key === undefined) return; // If it is not an item of observable list.
-    const registered = registeredRef.current;
-    if (registered && registered.key === key) {
-      // deps changed: swap the registered callback in place so that
-      // re-registration never affects when callbacks run.
-      cancelRemoveRef.current?.();
-      replaceIsFirstCallback(key, registered.callback, callback);
-    } else {
-      addIsFirstCallback(key, callback);
-    }
-    cancelRemoveRef.current = undefined;
-    registeredRef.current = { key, callback };
-    return () => {
-      cancelRemoveRef.current = removeIsFirstCallback(key, callback);
-    };
-    // The callback depends on deps.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    key,
-    addIsFirstCallback,
-    removeIsFirstCallback,
-    replaceIsFirstCallback,
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    ...finalDeps,
-  ]);
+  useRegistration(useContext(ListContext)?.registerIsFirst, callback, deps);
 };
 
 export function observe<L extends React.ComponentType<any>>(
@@ -165,7 +102,8 @@ export function observe<L extends React.ComponentType<any>>(
     },
     ref
   ) {
-    const key = useContext(ItemContext);
+    const parentList = useContext(ListContext);
+    const parentKey = useContext(ItemKeyContext);
 
     const warnedUndefinedKey = useRef(false);
     // Falls back to the default key extraction when the user keyExtractor
@@ -193,128 +131,65 @@ export function observe<L extends React.ComponentType<any>>(
       };
     }, [keyExtractor]);
 
-    const { isInViewPort } = useContext(IsInViewPortContext);
-
     const firstKey = useRef<any>();
     const viewableKeys = useRef<Set<any>>(new Set()).current;
 
-    // traverse to root recursively.
-    const isInViewPortRecursively = useCallback(
-      (itemKey: any) => {
-        const isInParentViewPort = isInViewPort(key);
-        const inViewPort = viewableKeys.has(itemKey);
-        if (isInParentViewPort === undefined) {
-          return inViewPort;
-        }
-        return inViewPort && isInParentViewPort;
-      },
-      [isInViewPort, key, viewableKeys]
-    );
+    const inViewPortStore = useRef<Store>(new Map()).current;
+    const isFirstStore = useRef<Store>(new Map()).current;
 
-    const inViewPortStore = useStore();
-    const isFirstStore = useStore();
+    // traverse to root recursively.
+    const isInViewPort = useCallback(
+      (itemKey: any): boolean =>
+        viewableKeys.has(itemKey) &&
+        (parentList === undefined || parentList.isInViewPort(parentKey)),
+      [parentKey, parentList, viewableKeys]
+    );
 
     const { enabled: parentEnabled } = useContext(ConfigurationContext);
     // `$$enabled` is deprecated. Use `observeEnabled` instead.
     const selfEnabled = observeEnabled ?? $$enabled;
     const enabled = parentEnabled && selfEnabled !== false ? true : false;
-    const enabledRef = useRef(enabled); //  This is because `FlashList` does not detect changes in `onViewableItemsChanged`.
+    // Assigned during render, because effects of the items run before those of
+    // the list and need the new value already.
+    const enabledRef = useRef(enabled);
     enabledRef.current = enabled;
 
-    const addCallbackOrClean = useCallback(
-      (store: Store, itemKey: any, callback: Callback) => {
-        if (enabledRef.current && isInViewPortRecursively(itemKey)) {
-          const clean = callback();
-          addClean(store, itemKey, callback, clean);
-        } else {
-          addCallback(store, itemKey, callback);
-        }
-      },
-      [isInViewPortRecursively]
+    const canEnter = useCallback(
+      (itemKey: any) => enabledRef.current && isInViewPort(itemKey),
+      [isInViewPort]
     );
 
-    // Swaps the registered callback without executing it, so that deps
-    // changes never affect when callbacks run. Falls back to a fresh
-    // registration when the old callback is not registered anymore.
-    const replaceCallbackOrAdd = useCallback(
-      (
-        store: Store,
-        itemKey: any,
-        oldCallback: Callback,
-        newCallback: Callback
-      ) => {
-        if (!replaceCallback(store, itemKey, oldCallback, newCallback)) {
-          addCallbackOrClean(store, itemKey, newCallback);
-        }
-      },
-      [addCallbackOrClean]
+    const canBeFirst = useCallback(
+      (itemKey: any) => itemKey === firstKey.current && canEnter(itemKey),
+      [canEnter]
     );
 
-    const removeCallbackTasks = useRef<(() => void)[]>();
-
-    const reserveRemoveCallbackAndClean = useCallback(
-      (store: Store, itemKey: any, callback: Callback) => {
-        const task = () => {
-          removeCallback(store, itemKey, callback);
-          removeClean(store, itemKey, callback);
-        };
-        if (!removeCallbackTasks.current) {
-          removeCallbackTasks.current = [];
-        }
-        removeCallbackTasks.current.push(task);
-
-        // Cancels the reserved removal. Used when the same hook re-registers
-        // (deps change) before the task runs.
-        return () => {
-          if (!removeCallbackTasks.current) return;
-          const index = removeCallbackTasks.current.indexOf(task);
-          if (index >= 0) {
-            removeCallbackTasks.current.splice(index, 1);
-          }
-        };
-      },
-      []
-    );
-
-    // When self is an item of an observable list.
-    useInViewPort(() => {
-      if (!enabled) return;
-
+    const enterViewableItems = useCallback(() => {
       viewableKeys.forEach((itemKey) => {
-        if (isInViewPortRecursively(itemKey)) {
-          consumeCallbacks(itemKey, inViewPortStore);
-        }
+        enterItem(inViewPortStore, itemKey, canEnter);
       });
+    }, [canEnter, inViewPortStore, viewableKeys]);
 
-      return () => {
-        viewableKeys.forEach((itemKey) => {
-          consumeCleans(itemKey, inViewPortStore);
-        });
-      };
-    }, [enabled]);
+    const leaveViewableItems = useCallback(() => {
+      viewableKeys.forEach((itemKey) => {
+        leaveItem(inViewPortStore, itemKey);
+      });
+    }, [inViewPortStore, viewableKeys]);
 
+    // When self is in an item of an observable list.
+    useInViewPort(() => {
+      enterViewableItems();
+      return leaveViewableItems;
+    }, [enterViewableItems, leaveViewableItems]);
+
+    // No cleanup on purpose: unmounting the list must not run any callback.
     useEffect(() => {
-      // true -> false
-      if (!enabled) {
-        viewableKeys.forEach((itemKey) => {
-          consumeCleans(itemKey, inViewPortStore);
-        });
+      if (enabled) {
+        enterViewableItems();
+      } else {
+        leaveViewableItems();
       }
-
-      return () => {
-        // false -> true
-        if (!enabled) {
-          // consume callback
-          viewableKeys.forEach((itemKey) => {
-            if (isInViewPortRecursively(itemKey)) {
-              consumeCallbacks(itemKey, inViewPortStore);
-            }
-          });
-        }
-      };
-      // This effect encodes enabled transitions; other referenced values are stable.
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [enabled]);
+    }, [enabled, enterViewableItems, leaveViewableItems]);
 
     const handleViewableKeys: OnViewableItemsChanged = useCallback(
       ({ viewableItems }) => {
@@ -335,16 +210,8 @@ export function observe<L extends React.ComponentType<any>>(
               viewableItem.index as number
             );
 
-            const isNew = !viewableKeys.has(itemKey);
-            if (isNew) {
-              viewableKeys.add(itemKey);
-
-              if (enabledRef.current) {
-                if (isInViewPortRecursively(itemKey)) {
-                  consumeCallbacks(itemKey, inViewPortStore);
-                }
-              }
-            }
+            viewableKeys.add(itemKey);
+            enterItem(inViewPortStore, itemKey, canEnter);
 
             willHideKeys.delete(itemKey);
           }
@@ -352,18 +219,10 @@ export function observe<L extends React.ComponentType<any>>(
 
         willHideKeys.forEach((itemKey) => {
           viewableKeys.delete(itemKey);
-
-          if (enabledRef.current) {
-            consumeCleans(itemKey, inViewPortStore);
-          }
+          leaveItem(inViewPortStore, itemKey);
         });
       },
-      [
-        finalKeyExtractor,
-        inViewPortStore,
-        isInViewPortRecursively,
-        viewableKeys,
-      ]
+      [canEnter, finalKeyExtractor, inViewPortStore, viewableKeys]
     );
 
     const handleFirstKey: OnViewableItemsChanged = useCallback(
@@ -376,33 +235,17 @@ export function observe<L extends React.ComponentType<any>>(
 
         if (enabledRef.current && firstItemKey !== firstKey.current) {
           const prevKey = firstKey.current;
-
-          if (prevKey !== undefined) {
-            consumeCleans(prevKey, isFirstStore);
-          }
-
           firstKey.current = firstItemKey;
 
-          if (isInViewPortRecursively(firstItemKey)) {
-            consumeCallbacks(firstItemKey, isFirstStore);
-          }
+          leaveItem(isFirstStore, prevKey);
+          enterItem(isFirstStore, firstItemKey, canBeFirst);
         }
       },
-      [finalKeyExtractor, isFirstStore, isInViewPortRecursively]
+      [canBeFirst, finalKeyExtractor, isFirstStore]
     );
 
-    const handleRemoveCallbackTasks: OnViewableItemsChanged =
-      useCallback(() => {
-        if (removeCallbackTasks.current) {
-          for (let i = 0; i < removeCallbackTasks.current.length; i++) {
-            removeCallbackTasks.current[i]?.();
-          }
-        }
-        removeCallbackTasks.current = undefined;
-      }, []);
-
-    // FlatList/FlashList capture `onViewableItemsChanged` once at mount and
-    // never observe later identities, so the composite handler must stay
+    // FlashList captures `onViewableItemsChanged` once at mount and never
+    // observes later identities, so the composite handler must stay
     // permanently stable and read the latest handlers from a ref at call
     // time. Render-phase assignment is safe: the handlers only run from
     // viewability events, never during render.
@@ -410,7 +253,6 @@ export function observe<L extends React.ComponentType<any>>(
       (OnViewableItemsChanged | undefined)[]
     >([]);
     viewabilityHandlersRef.current = [
-      handleRemoveCallbackTasks,
       handleViewableKeys,
       handleFirstKey,
       onViewableItemsChanged as OnViewableItemsChanged | undefined,
@@ -433,77 +275,51 @@ export function observe<L extends React.ComponentType<any>>(
     // not re-render every consumer (items, nested lists) through context.
     const configurationValue = useMemo(() => ({ enabled }), [enabled]);
 
-    const isInViewPortValue = useMemo(
-      () => ({ isInViewPort: isInViewPortRecursively }),
-      [isInViewPortRecursively]
-    );
+    const listValue = useMemo(() => {
+      const createRegister =
+        (store: Store, isOpen: (itemKey: any) => boolean): Register =>
+        (itemKey, registration) => {
+          addRegistration(store, itemKey, registration);
+          if (isOpen(itemKey)) {
+            enter(registration);
+          }
+          return () => removeRegistration(store, itemKey, registration);
+        };
 
-    const callbacksValue = useMemo(
-      () => ({
-        addInViewPortCallback: (itemKey: any, callback: Callback) =>
-          addCallbackOrClean(inViewPortStore, itemKey, callback),
-        removeInViewPortCallback: (itemKey: any, callback: Callback) =>
-          reserveRemoveCallbackAndClean(inViewPortStore, itemKey, callback),
-        replaceInViewPortCallback: (
-          itemKey: any,
-          oldCallback: Callback,
-          newCallback: Callback
-        ) =>
-          replaceCallbackOrAdd(
-            inViewPortStore,
-            itemKey,
-            oldCallback,
-            newCallback
-          ),
-        addIsFirstCallback: (itemKey: any, callback: Callback) =>
-          addCallbackOrClean(isFirstStore, itemKey, callback),
-        removeIsFirstCallback: (itemKey: any, callback: Callback) =>
-          reserveRemoveCallbackAndClean(isFirstStore, itemKey, callback),
-        replaceIsFirstCallback: (
-          itemKey: any,
-          oldCallback: Callback,
-          newCallback: Callback
-        ) =>
-          replaceCallbackOrAdd(isFirstStore, itemKey, oldCallback, newCallback),
-      }),
-      [
-        addCallbackOrClean,
-        replaceCallbackOrAdd,
-        reserveRemoveCallbackAndClean,
-        inViewPortStore,
-        isFirstStore,
-      ]
-    );
+      return {
+        registerInViewPort: createRegister(inViewPortStore, canEnter),
+        registerIsFirst: createRegister(isFirstStore, canBeFirst),
+        isInViewPort,
+      };
+    }, [canBeFirst, canEnter, inViewPortStore, isFirstStore, isInViewPort]);
 
     const ListComponent = List as any;
 
     return (
       <ConfigurationContext.Provider value={configurationValue}>
-        <IsInViewPortContext.Provider value={isInViewPortValue}>
-          <CallbacksContext.Provider value={callbacksValue}>
-            <ListComponent
-              {...props}
-              ref={ref}
-              keyExtractor={keyExtractor}
-              onViewableItemsChanged={handleViewableItemsChanged}
-              renderItem={useCallback(
-                (itemProps: any) => {
-                  const itemKey = finalKeyExtractor(
-                    itemProps.item,
-                    itemProps.index
-                  );
+        <ListContext.Provider value={listValue}>
+          <ListComponent
+            {...props}
+            ref={ref}
+            keyExtractor={keyExtractor}
+            onViewableItemsChanged={handleViewableItemsChanged}
+            renderItem={useCallback(
+              (itemProps: any) => {
+                const itemKey = finalKeyExtractor(
+                  itemProps.item,
+                  itemProps.index
+                );
 
-                  return (
-                    <ItemContext.Provider value={itemKey}>
-                      {renderItem(itemProps)}
-                    </ItemContext.Provider>
-                  );
-                },
-                [finalKeyExtractor, renderItem]
-              )}
-            />
-          </CallbacksContext.Provider>
-        </IsInViewPortContext.Provider>
+                return (
+                  <ItemKeyContext.Provider value={itemKey}>
+                    {renderItem(itemProps)}
+                  </ItemKeyContext.Provider>
+                );
+              },
+              [finalKeyExtractor, renderItem]
+            )}
+          />
+        </ListContext.Provider>
       </ConfigurationContext.Provider>
     );
   }) as unknown as L;

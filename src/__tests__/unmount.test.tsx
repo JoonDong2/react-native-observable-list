@@ -1,0 +1,85 @@
+// 화면에서 제거된 컴포넌트의 콜백이 다시 실행되지 않는지 검증하는 테스트
+import { render } from '@testing-library/react-native';
+import { useInViewPort } from '../index';
+import { Item, ObservableList, showItems } from '../__fixtures__/FakeList';
+
+test('a removed component is not called when the list is disabled and enabled', () => {
+  const log: string[] = [];
+  const ui = (enabled: boolean, hasPlayer: boolean) => (
+    <ObservableList
+      name="list"
+      data={['a']}
+      observeEnabled={enabled}
+      renderItem={() => (hasPlayer ? <Item id="player" log={log} /> : null)}
+    />
+  );
+  const screen = render(ui(true, true));
+  showItems('list', 'a');
+  screen.update(ui(true, false));
+  expect(log.splice(0)).toEqual(['enter player']);
+
+  screen.update(ui(false, false));
+  screen.update(ui(true, false));
+  expect(log).toEqual([]);
+});
+
+test('a component removed from a nested list is not called when its row returns', () => {
+  const log: string[] = [];
+  const ui = (hasPlayer: boolean) => (
+    <ObservableList
+      name="outer"
+      data={['row1', 'row2']}
+      renderItem={({ item }: any) =>
+        item === 'row1' ? (
+          <ObservableList
+            name="inner"
+            data={['x']}
+            renderItem={() =>
+              hasPlayer ? <Item id="player" log={log} /> : null
+            }
+          />
+        ) : null
+      }
+    />
+  );
+  const screen = render(ui(true));
+  showItems('inner', 'x');
+  showItems('outer', 'row1');
+  screen.update(ui(false));
+  expect(log.splice(0)).toEqual(['enter player']);
+
+  showItems('outer', 'row2');
+  showItems('outer', 'row1');
+  expect(log).toEqual([]);
+});
+
+test('a remounted component that reuses its callback function stays tracked', () => {
+  const log: string[] = [];
+  const sharedCallback = () => {
+    log.push('enter');
+    return () => {
+      log.push('leave');
+    };
+  };
+  const Player = () => {
+    useInViewPort(sharedCallback, []);
+    return null;
+  };
+  const ui = (generation: number) => (
+    <ObservableList
+      name="list"
+      data={['a', 'b']}
+      renderItem={({ item }: any) =>
+        item === 'a' ? <Player key={generation} /> : null
+      }
+    />
+  );
+  const screen = render(ui(1));
+  showItems('list', 'a');
+  screen.update(ui(2));
+  expect(log.splice(0)).toEqual(['enter', 'enter']);
+
+  showItems('list', 'a', 'b');
+  showItems('list', 'b');
+  expect(log).toEqual(['leave']);
+});

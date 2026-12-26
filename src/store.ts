@@ -1,166 +1,94 @@
-import { useRef } from 'react';
+// 항목 key별로 등록된 콜백과, 각 콜백의 진입 상태를 보관하는 저장소
 import type { Callback, Clean } from './types';
+import { isFunction } from './utils';
 
-type CallbacksMap = Map<any, Set<any>>;
-type CleansMap = Map<any, Map<Callback, Clean | undefined | void>>;
-
-export interface Store {
-  callbacksMap: { current?: CallbacksMap };
-  cleansMap: { current?: CleansMap };
+interface Visit {
+  clean: Clean | undefined | void;
 }
 
-export const useStore = (): Store => {
-  return useRef({
-    callbacksMap: { current: undefined },
-    cleansMap: { current: undefined },
-  }).current;
-};
+/** One mounted hook. It stays the same object while the hook's deps change. */
+export interface Registration {
+  callback: Callback;
+  /** Exists from enter to leave. */
+  visit?: Visit;
+}
 
-export const addCallback = (store: Store, itemKey: any, callback: Callback) => {
-  if (!store.callbacksMap.current) {
-    store.callbacksMap.current = new Map();
-  }
-  let callbacks = store.callbacksMap.current.get(itemKey);
-  if (!callbacks) {
-    callbacks = new Set<Callback>();
-    store.callbacksMap.current.set(itemKey, callbacks);
-  }
-  callbacks.add(callback);
-};
+export type Store = Map<any, Set<Registration>>;
 
-export const removeCallback = (
+export const createRegistration = (callback: Callback): Registration => ({
+  callback,
+});
+
+export const addRegistration = (
   store: Store,
   itemKey: any,
-  callback: Callback
+  registration: Registration
 ) => {
-  if (!store.callbacksMap.current) return;
-  const callbacks = store.callbacksMap.current.get(itemKey);
-  callbacks?.delete(callback);
-  if (callbacks?.size === 0) {
-    store.callbacksMap.current.delete(itemKey);
-    if (store.callbacksMap.current.size === 0) {
-      store.callbacksMap.current = undefined;
-    }
+  const registrations = store.get(itemKey);
+  if (registrations) {
+    registrations.add(registration);
+  } else {
+    store.set(itemKey, new Set([registration]));
+  }
+};
+
+export const removeRegistration = (
+  store: Store,
+  itemKey: any,
+  registration: Registration
+) => {
+  const registrations = store.get(itemKey);
+  registrations?.delete(registration);
+  if (registrations?.size === 0) {
+    store.delete(itemKey);
+  }
+};
+
+const endVisit = ({ clean }: Visit) => {
+  if (isFunction(clean)) {
+    clean();
   }
 };
 
 /**
- * Swaps a registered callback with a new one in place, preserving its
- * execution state: a pending callback stays pending, and an already-executed
- * callback keeps its stored clean. Returns false when the old callback is not
- * registered anymore.
+ * Runs the callback unless it already ran since the last leave. The visit
+ * starts before the call, because the callback can render synchronously and
+ * end up here again.
  */
-export const replaceCallback = (
+export const enter = (registration: Registration) => {
+  if (registration.visit) return;
+
+  const visit: Visit = { clean: undefined };
+  registration.visit = visit;
+  visit.clean = registration.callback();
+
+  // The item left while the callback was running.
+  if (registration.visit !== visit) {
+    endVisit(visit);
+  }
+};
+
+export const leave = (registration: Registration) => {
+  const { visit } = registration;
+  if (!visit) return;
+
+  registration.visit = undefined;
+  endVisit(visit);
+};
+
+/** Asks `canEnter` before every callback, since each one can close the gate. */
+export const enterItem = (
   store: Store,
   itemKey: any,
-  oldCallback: Callback,
-  newCallback: Callback
-): boolean => {
-  const callbacks = store.callbacksMap.current?.get(itemKey);
-  if (callbacks?.has(oldCallback)) {
-    callbacks.delete(oldCallback);
-    callbacks.add(newCallback);
-    return true;
-  }
-
-  const cleansWithCallback = store.cleansMap.current?.get(itemKey);
-  if (cleansWithCallback?.has(oldCallback)) {
-    const clean = cleansWithCallback.get(oldCallback);
-    cleansWithCallback.delete(oldCallback);
-    cleansWithCallback.set(newCallback, clean);
-    return true;
-  }
-
-  return false;
-};
-
-const removeCallbacks = (store: Store, itemKey: any) => {
-  if (!store.callbacksMap.current) return;
-  store.callbacksMap.current.delete(itemKey);
-  if (store.callbacksMap.current.size === 0) {
-    store.callbacksMap.current = undefined;
-  }
-};
-
-export const addClean = (
-  store: Store,
-  itemKey: any,
-  callback: Callback,
-  clean: Clean | undefined | void
+  canEnter: (itemKey: any) => boolean
 ) => {
-  if (!store.cleansMap.current) {
-    store.cleansMap.current = new Map();
-  }
-  let cleansWithCallback = store.cleansMap.current.get(itemKey);
-  if (!cleansWithCallback) {
-    cleansWithCallback = new Map();
-    store.cleansMap.current.set(itemKey, cleansWithCallback);
-  }
-  cleansWithCallback.set(callback, clean);
-};
-
-export const removeClean = (store: Store, itemKey: any, callback: Callback) => {
-  if (!store.cleansMap.current) return;
-  const cleansWithCallback = store.cleansMap.current.get(itemKey);
-  cleansWithCallback?.delete(callback);
-  if (cleansWithCallback?.size === 0) {
-    store.cleansMap.current.delete(itemKey);
-    if (store.cleansMap.current.size === 0) {
-      store.cleansMap.current = undefined;
+  store.get(itemKey)?.forEach((registration) => {
+    if (canEnter(itemKey)) {
+      enter(registration);
     }
-  }
-};
-
-const removeCleans = (store: Store, itemKey: any) => {
-  if (!store.cleansMap.current) return;
-  store.cleansMap.current.delete(itemKey);
-  if (store.cleansMap.current.size === 0) {
-    store.cleansMap.current = undefined;
-  }
-};
-
-export const consumeCallbacks = (
-  itemKey: any,
-  store: {
-    callbacksMap: { current?: CallbacksMap };
-    cleansMap: { current?: CleansMap };
-  }
-) => {
-  if (!store.callbacksMap.current) return;
-
-  const callbacks = store.callbacksMap.current?.get(itemKey);
-
-  if (!callbacks) return;
-
-  callbacks.forEach((callback) => {
-    const clean = callback();
-    addClean(store, itemKey, callback, clean);
   });
-
-  removeCallbacks(store, itemKey);
 };
 
-export const consumeCleans = (
-  itemKey: any,
-  store: {
-    callbacksMap: { current?: CallbacksMap };
-    cleansMap: { current?: CleansMap };
-  }
-) => {
-  if (!store.cleansMap.current) return;
-
-  const cleansWithCallback = store.cleansMap.current.get(itemKey);
-
-  if (!cleansWithCallback) return;
-
-  cleansWithCallback.forEach((clean, callback) => {
-    if (typeof clean === 'function') {
-      clean();
-    }
-
-    // give back again
-    addCallback(store, itemKey, callback);
-  });
-
-  removeCleans(store, itemKey);
+export const leaveItem = (store: Store, itemKey: any) => {
+  store.get(itemKey)?.forEach(leave);
 };
