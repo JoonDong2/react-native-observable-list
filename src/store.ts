@@ -151,10 +151,20 @@ export const sync = (list: MountedList) => {
   enterItems(list, true);
 };
 
+// For callbacks that run while React updates the components. If one of them
+// threw an error, React would unmount everything around the list.
+const leaveSafely = (registration: Registration) => {
+  try {
+    leave(registration);
+  } catch (error) {
+    console.error(error);
+  }
+};
+
 /** Lets the item leave, because its cell is about to show another one. */
 export const recycle = (item: MountedItem) => {
   item.isRecycled = true;
-  forEachThatLeft(item.list.contents.get(item.key), leave);
+  forEachThatLeft(item.list.contents.get(item.key), leaveSafely);
 };
 
 /** Returns a function that removes the content again, without callbacks. */

@@ -122,6 +122,29 @@ test.each([
   }
 );
 
+test('an error in the leave callback of a recycled cell does not unmount the list', () => {
+  const consoleError = jest.spyOn(console, 'error').mockImplementation();
+  const log: string[] = [];
+  const Broken = ({ id }: { id: string }) => {
+    useInViewPort(
+      () => () => {
+        throw new Error(`${id} cannot leave`);
+      },
+      [id]
+    );
+    return <Item id={id} log={log} />;
+  };
+  const renderItem = ({ item }: any) => <Broken id={item} />;
+  const screen = render(list(['a'], renderItem));
+  showItems('list', 'a');
+
+  screen.update(list(['b'], renderItem));
+  showItems('list', 'b');
+  expect(log).toEqual(['enter a', 'leave a', 'enter b']);
+  expect(consoleError.mock.calls).toEqual([[new Error('a cannot leave')]]);
+  consoleError.mockRestore();
+});
+
 test('after recycling, neither a deps change nor an unmount runs callbacks', () => {
   const log: string[] = [];
   const ui = (item: string, dep: string) =>
