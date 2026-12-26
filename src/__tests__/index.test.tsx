@@ -44,9 +44,12 @@ describe('type declarations', () => {
   // An app that emits declarations cannot refer to modules inside the package.
   test('of an exported observed list do not import an internal module', () => {
     const source = `
-      import { FlatList } from 'react-native';
+      import type { FC } from 'react';
+      import { FlatList, type FlatListProps } from 'react-native';
       import { observe } from './index';
+      declare const Feed: FC<FlatListProps<string>>;
       export const ObservableFlatList = observe(FlatList);
+      export const ObservableFeed = observe(Feed);
     `;
     const options: ts.CompilerOptions = {
       declaration: true,
@@ -72,6 +75,7 @@ describe('type declarations', () => {
       declarations = text;
     });
     expect(declarations).toContain('ObservableFlatList: typeof FlatList');
-    expect(declarations).not.toContain('import(');
+    expect(declarations).toContain('ObservableFeed: FC<FlatListProps<string>>');
+    expect(declarations).not.toContain('import("./');
   });
 });

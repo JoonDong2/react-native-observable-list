@@ -147,18 +147,28 @@ type RequiresListProps<P> =
   ? unknown
   : undefined;
 
-// Each overload keeps the type parameters of the list, so that the item type is
-// still inferred from `data`: classes such as FlatList, function components, and
-// a `React.ComponentType` that can be either.
-export function observe<L extends React.ComponentClass<any>>(
-  List: L & RequiresListProps<React.ComponentProps<L>>
-): L & (new (...args: any[]) => { props: Readonly<ObserveProps> });
+type ObservedList<L> =
+  L extends React.ComponentClass<any>
+    ? L & (new (...args: any[]) => { props: Readonly<ObserveProps> })
+    : L extends (props: infer P, ...rest: any[]) => infer R
+      ? L & ((props: P & ObserveProps) => R)
+      : never;
+
+// The result is the list with two more props, and the item type is still
+// inferred from `data`. For a function component with type parameters that only
+// works with an overload that returns nothing but a function. Components that
+// have more than that, such as a `displayName`, must not end up there.
+export function observe<L extends React.ComponentType<any>>(
+  List: L &
+    RequiresListProps<React.ComponentProps<L>> &
+    ('displayName' extends keyof L ? unknown : undefined)
+): ObservedList<L>;
 export function observe<P extends RequiresListProps<P>, R>(
   List: (props: P) => R
 ): (props: P & ObserveProps) => R;
-export function observe<P extends RequiresListProps<P>>(
-  List: React.ComponentType<P>
-): React.ComponentType<P & ObserveProps>;
+export function observe<L extends React.ComponentType<any>>(
+  List: L & RequiresListProps<React.ComponentProps<L>>
+): ObservedList<L>;
 export function observe(List: React.ComponentType<any>): any {
   return React.forwardRef<any, any>(function (
     {

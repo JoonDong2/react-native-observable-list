@@ -195,7 +195,18 @@ function Carousel<T>(_props: {
   return null;
 }
 
-export function typeChecks(rows: Row[], ref: React.RefObject<FlatList<Row>>) {
+type ForwardedList = React.ForwardRefExoticComponent<
+  FlatListProps<Row> & React.RefAttributes<FlatList<Row>>
+>;
+
+export function typeChecks(
+  rows: Row[],
+  ref: React.RefObject<FlatList<Row>>,
+  Forwarded: ForwardedList,
+  Functional: React.FC<FlatListProps<Row>>,
+  ClassOrFunction: React.ComponentType<FlatListProps<Row>>,
+  OneOfTwo: typeof FlatList | typeof Carousel
+) {
   const ObservableAnimatedList = observe(Animated.FlatList);
   const ObservableCarousel = observe(Carousel);
 
@@ -232,7 +243,37 @@ export function typeChecks(rows: Row[], ref: React.RefObject<FlatList<Row>>) {
     <ObservableFlatList $$enabled data={rows} renderItem={() => null} />
   );
 
+  // The result is still the list: it has the same properties, and it can be
+  // used wherever the list can.
+  const ObservableForwarded = observe(Forwarded);
+  const ObservableFunctional = observe(Functional);
+  const ObservableClassOrFunction = observe(ClassOrFunction);
+  ObservableForwarded.displayName = 'Forwarded';
+  ObservableFunctional.displayName = 'Functional';
+  ObservableClassOrFunction.displayName = 'ClassOrFunction';
+  observe(Animated.createAnimatedComponent(FlatList)).displayName = 'Animated';
+  const sameList: ForwardedList = ObservableForwarded;
+  const withTypeArgument = [
+    observe<ForwardedList>(Forwarded),
+    observe<typeof FlatList>(FlatList),
+    observe<typeof Carousel>(Carousel),
+  ];
+  const oneOfTwo: typeof OneOfTwo = observe(OneOfTwo);
+
+  const kept = [
+    <ObservableForwarded
+      ref={ref}
+      observeEnabled
+      data={rows}
+      renderItem={({ item }) => <Text>{item.title}</Text>}
+    />,
+    <ObservableFunctional observeEnabled data={rows} renderItem={null} />,
+    <ObservableClassOrFunction observeEnabled data={rows} renderItem={null} />,
+  ];
+
   const rejected = [
+    // @ts-expect-error: observeEnabled is a boolean.
+    <ObservableForwarded observeEnabled="" data={rows} renderItem={null} />,
     // @ts-expect-error: observeEnabled is a boolean.
     <ObservableFlatList observeEnabled="" data={rows} renderItem={null} />,
     // @ts-expect-error: a misspelled prop is still an error.
@@ -243,5 +284,13 @@ export function typeChecks(rows: Row[], ref: React.RefObject<FlatList<Row>>) {
     observe((_props: { renderItem: () => null }) => null),
   ];
 
-  return { inferred, deprecatedName, rejected };
+  return {
+    inferred,
+    deprecatedName,
+    sameList,
+    withTypeArgument,
+    oneOfTwo,
+    kept,
+    rejected,
+  };
 }
