@@ -1,6 +1,7 @@
 // 화면에서 제거된 컴포넌트의 콜백이 다시 실행되지 않는지 검증하는 테스트
+import React, { useLayoutEffect } from 'react';
 import { render } from '@testing-library/react-native';
-import { useInViewPort } from '../index';
+import { observe, useInViewPort } from '../index';
 import { Item, ObservableList, showItems } from '../__fixtures__/FakeList';
 
 test('a removed component is not called when the list is disabled and enabled', () => {
@@ -113,4 +114,53 @@ test('a remounted component that reuses its callback function stays tracked', ()
   showItems('list', 'a', 'b');
   showItems('list', 'b');
   expect(log).toEqual(['leave']);
+});
+
+// FlatList can report as soon as it has rendered. React cleans up the effects of
+// removed components later.
+describe('when a list reports before React has cleaned up', () => {
+  const EagerList = ({ data, renderItem, onViewableItemsChanged }: any) => {
+    useLayoutEffect(() => {
+      const viewableItems = [{ item: data[0], index: 0, isViewable: true }];
+      onViewableItemsChanged({ viewableItems: [], changed: [] });
+      onViewableItemsChanged({ viewableItems, changed: [] });
+    });
+    // With `numColumns` an item gets a new cell when its row has other items.
+    return (
+      <React.Fragment key={data.join()}>
+        {renderItem({ item: data[0], index: 0 })}
+      </React.Fragment>
+    );
+  };
+  const ObservableEagerList = observe(EagerList as any) as any;
+
+  test('an item with a new cell does not enter in the previous one', () => {
+    const log: string[] = [];
+    const ui = (...data: string[]) => (
+      <ObservableEagerList
+        data={data}
+        keyExtractor={String}
+        renderItem={({ item }: any) => <Item id={item} log={log} />}
+      />
+    );
+    const screen = render(ui('a', 'b'));
+    expect(log.splice(0)).toEqual(['enter a']);
+
+    screen.update(ui('a', 'c'));
+    expect(log).toEqual(['leave a', 'enter a']);
+  });
+
+  test('a removed component does not enter', () => {
+    const log: string[] = [];
+    const ui = (hasPlayer: boolean) => (
+      <ObservableEagerList
+        data={['a']}
+        keyExtractor={String}
+        renderItem={() => (hasPlayer ? <Item id="player" log={log} /> : null)}
+      />
+    );
+    const screen = render(ui(true));
+    screen.update(ui(false));
+    expect(log).toEqual(['enter player', 'leave player']);
+  });
 });

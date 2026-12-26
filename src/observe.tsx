@@ -107,6 +107,13 @@ const useRegistration = (
   const finalDeps = Array.isArray(deps) ? deps : EMPTY_DEPS;
   const registrationRef = useRef<Registration>();
 
+  useCommitEffect(
+    () => () => {
+      if (registrationRef.current) registrationRef.current.isUnmounted = true;
+    },
+    []
+  );
+
   useEffect(() => {
     if (!item) return; // If it is not in an item of an observable list.
     const registration = (registrationRef.current ??= {
@@ -116,6 +123,7 @@ const useRegistration = (
     });
     // Swapped in place, so that deps changes never affect when callbacks run.
     registration.callback = callback;
+    registration.isUnmounted = false; // Fast Refresh runs all effects again.
     return register(item, registration);
     // The callback depends on deps.
     // eslint-disable-next-line react-hooks/exhaustive-deps

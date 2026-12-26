@@ -13,6 +13,8 @@ export interface Registration {
   callback: Callback;
   /** Whether it waits until its item is the first one, as `useIsFirst` does. */
   isForFirst: boolean;
+  /** Set until React removes the registration, which can happen later. */
+  isUnmounted?: boolean;
   /** Exists from enter to leave. */
   visit?: Visit;
 }
@@ -57,8 +59,10 @@ const isInViewPort = (item: MountedItem): boolean =>
 const hasLostCell = (item: MountedItem): boolean =>
   item.isRecycled || (item.parent !== undefined && hasLostCell(item.parent));
 
-const canEnter = ({ item, isForFirst }: Registration) =>
-  isInViewPort(item) && (!isForFirst || item.key === item.list.firstKey);
+const canEnter = ({ item, isForFirst, isUnmounted }: Registration) =>
+  !isUnmounted &&
+  isInViewPort(item) &&
+  (!isForFirst || item.key === item.list.firstKey);
 
 // An item is still the first one while its list is disabled or scrolled away.
 const hasLeft = ({ item, isForFirst }: Registration) =>
