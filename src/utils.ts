@@ -14,14 +14,3 @@ export const defaultKeyExtractor: KeyExtractor = (item, index) => {
   }
   return String(index);
 };
-
-export function parallelize<F>(...funs: (F | undefined)[]) {
-  return ((...props: unknown[]) => {
-    for (let i = 0; i < funs.length; i++) {
-      const fun = funs[i];
-      if (typeof fun === 'function') {
-        fun(...props);
-      }
-    }
-  }) as F;
-}
