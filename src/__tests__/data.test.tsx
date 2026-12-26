@@ -56,28 +56,35 @@ describe('when other items take the place of the visible ones', () => {
     screen.update(ui(['x', 'b', 'c']));
     expect(log.splice(0)).toEqual(['leave a', 'not first a']);
 
-    // 200 ms for the layout, and the 250 ms that FlashList waits by default.
-    wait(449);
+    // Twice the 250 ms that FlashList waits by default.
+    wait(499);
     expect(log).toEqual([]);
     wait(1);
     expect(log).toEqual(['enter x', 'first x']);
   });
 
-  test('they wait for the `minimumViewTime` of the list', () => {
-    const { log, ui } = setup({
-      recycle: true,
-      viewabilityConfig: { minimumViewTime: 1000 },
-    });
-    const screen = render(ui(['a']));
-    showItems('list', 'a');
-    screen.update(ui(['x']));
-    log.length = 0;
+  test.each([
+    [1000, 2000],
+    // The list needs some time for the layout as well.
+    [50, 250],
+  ])(
+    'they wait for the `minimumViewTime` of the list, here %i ms',
+    (minimumViewTime, time) => {
+      const { log, ui } = setup({
+        recycle: true,
+        viewabilityConfig: { minimumViewTime },
+      });
+      const screen = render(ui(['a']));
+      showItems('list', 'a');
+      screen.update(ui(['x']));
+      log.length = 0;
 
-    wait(1199);
-    expect(log).toEqual([]);
-    wait(1);
-    expect(log).toEqual(['enter x']);
-  });
+      wait(time - 1);
+      expect(log).toEqual([]);
+      wait(1);
+      expect(log).toEqual(['enter x']);
+    }
+  );
 
   // FlashList 2 keeps the visible items in view when some are added above them.
   test('they do not enter if the list reports others in time', () => {
@@ -103,7 +110,7 @@ describe('when other items take the place of the visible ones', () => {
     screen.update(ui(['x']));
     log.length = 0;
 
-    for (let time = 0; time < 450; time += 50) {
+    for (let time = 0; time < 500; time += 50) {
       expect(log).toEqual([]);
       wait(50);
       screen.update(ui(['x']));
@@ -120,9 +127,9 @@ describe('when other items take the place of the visible ones', () => {
     screen.update(ui(['x', 'y']));
     log.length = 0;
 
-    wait(50);
+    wait(100);
     expect(log.splice(0)).toEqual(['enter x']);
-    wait(449);
+    wait(499);
     expect(log).toEqual([]);
     wait(1);
     expect(log).toEqual(['enter y']);
@@ -137,9 +144,29 @@ describe('when other items take the place of the visible ones', () => {
     screen.update(ui(['y', 'b', 'x']));
     log.length = 0;
 
-    wait(150);
+    wait(200);
     expect(log).toEqual([]);
-    wait(450);
+    wait(500);
+    expect(log).toEqual(['enter y']);
+  });
+
+  // The list cannot start its own `minimumViewTime` before it gets the events of
+  // the time in which JavaScript was busy.
+  // The list reports that they left only after its `minimumViewTime`.
+  test('they do not enter if they were visible for less than that', () => {
+    const { log, ui } = setup({
+      recycle: true,
+      viewabilityConfig: { minimumViewTime: 1000 },
+    });
+    const screen = render(ui(['a', 'b']));
+    showItems('list', 'a');
+    screen.update(ui(['x', 'y']));
+    log.length = 0;
+
+    // The user scrolls after 900 ms.
+    wait(900 + 1000);
+    showItems('list', 'y');
+    wait(1000);
     expect(log).toEqual(['enter y']);
   });
 
@@ -179,7 +206,7 @@ describe('when other items take the place of the visible ones', () => {
     screen.update(ui(['a', 'x']));
     log.length = 0;
 
-    wait(450);
+    wait(500);
     expect(log).toEqual(['enter x']);
   });
 
@@ -203,7 +230,7 @@ describe('when other items take the place of the visible ones', () => {
     screen.update(ui(['b']));
     showItems('list', 'b');
     expect(log.splice(0)).toEqual(['leave a/x']);
-    wait(450);
+    wait(500);
     expect(log).toEqual(['enter b/x']);
   });
 
@@ -224,7 +251,7 @@ describe('when other items take the place of the visible ones', () => {
     showItems('list', 'a');
     screen.update(ui(['x']));
 
-    wait(450);
+    wait(500);
     expect(onViewableItemsChanged).toHaveBeenCalledTimes(1);
   });
 });
@@ -242,7 +269,7 @@ describe.each([
     log.length = 0;
 
     screen.update(ui(['a', 'b']));
-    wait(449);
+    wait(499);
     expect(log).toEqual([]);
     wait(1);
     expect(log).toEqual(['enter a']);

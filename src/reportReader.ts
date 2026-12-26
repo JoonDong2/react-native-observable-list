@@ -83,6 +83,11 @@ export const createReportReader = (list: MountedList, props: ListProps) => {
     }
     if (timer !== undefined) return;
 
+    // The list reports that an item has left only after its `minimumViewTime`.
+    // If it is silent for twice that time, new items were visible for at least
+    // that time.
+    const minimumViewTime =
+      props.viewabilityConfig?.minimumViewTime ?? MINIMUM_VIEW_TIME;
     // Two steps, so that events that arrived while JavaScript was busy are
     // handled before the second one starts.
     timer = setTimeout(() => {
@@ -91,8 +96,8 @@ export const createReportReader = (list: MountedList, props: ListProps) => {
         const known = [...keys, ...list.viewableKeys];
         show(readAgain().filter((key) => known.includes(key)));
         followItems();
-      }, props.viewabilityConfig?.minimumViewTime ?? MINIMUM_VIEW_TIME);
-    }, LAYOUT_TIME);
+      }, minimumViewTime);
+    }, Math.max(LAYOUT_TIME, minimumViewTime));
   };
 
   const handleViewableItemsChanged: OnViewableItemsChanged = (info) => {
