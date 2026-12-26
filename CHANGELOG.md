@@ -18,6 +18,14 @@
 # 4.0.0 (2026-07-06)
 
 
+### BREAKING CHANGES
+
+* A change of `deps` no longer runs the callback of `useInViewPort` or `useIsFirst`. It only replaces the registered callback, which runs at the next enter event. In 3.3.1, the new callback ran immediately if the item was visible ([b66ba45](https://github.com/JoonDong2/react-native-observable-list/commit/b66ba4586af45545f7758caab13909316c36d30a))
+* Without a `keyExtractor`, items are tracked by `item.key`, `item.id` or their index, like in `FlatList`. In 3.3.1, the item itself was the key. A `keyExtractor` now also receives the index ([0b645ea](https://github.com/JoonDong2/react-native-observable-list/commit/0b645ea40be3144817385a6f33cfbc5c3cd40897))
+* The TypeScript type of an observed list is the type of the original list. In 3.3.1, it was a separate type that also contained `$$enabled` ([7e8374c](https://github.com/JoonDong2/react-native-observable-list/commit/7e8374c41f98c99973d21aee15102642efd5939e))
+* TypeScript rejects components without the `onViewableItemsChanged` and `renderItem` props ([ab45a9d](https://github.com/JoonDong2/react-native-observable-list/commit/ab45a9d78a7a3fa67bf4d027fc5c37150b00cc1f))
+
+
 ### Bug Fixes
 
 * add comment about callbacksMap and cleansMap ([1099f5a](https://github.com/JoonDong2/react-native-observable-list/commit/1099f5aae8c5c9c4d0e4a01fa00be3977d033c4d))
