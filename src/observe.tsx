@@ -8,6 +8,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { createReportReader } from './reportReader';
 import {
   addContent,
   createList,
@@ -18,7 +19,7 @@ import {
   type MountedList,
   type Registration,
 } from './store';
-import type { Callback, KeyExtractor, OnViewableItemsChanged } from './types';
+import type { Callback, KeyExtractor } from './types';
 import { defaultKeyExtractor, isFunction } from './utils';
 
 // Stable fallback so that omitting deps does not allocate per render.
@@ -206,41 +207,29 @@ export function observe(List: React.ComponentType<any>): any {
     const selfEnabled = observeEnabled ?? $$enabled;
     const enabled = parentEnabled && selfEnabled !== false ? true : false;
 
-    const latestRef = useRef({ finalKeyExtractor, onViewableItemsChanged });
+    const listProps = {
+      ...props,
+      keyExtractor: finalKeyExtractor,
+      onViewableItemsChanged,
+    };
+    const [reportReader] = useState(() => createReportReader(list, listProps));
+
     useCommitEffect(() => {
       list.enabled = enabled;
-      latestRef.current = { finalKeyExtractor, onViewableItemsChanged };
+      reportReader.setProps(listProps);
     });
 
     // No cleanup on purpose: unmounting the list must not run any callback.
     useEffect(() => sync(list), [enabled, list]);
+
+    useEffect(() => reportReader.followItems());
+    useEffect(() => reportReader.stopWaiting, [reportReader]);
 
     // The items of a nested list enter and leave with the item around it.
     const parentItem = useContext(ItemContext);
     useEffect(
       () => (parentItem ? addContent(parentItem, list) : undefined),
       [list, parentItem]
-    );
-
-    // FlashList captures `onViewableItemsChanged` once at mount and never
-    // observes later identities, so the handler must stay permanently stable
-    // and read the latest values from a ref at call time.
-    const handleViewableItemsChanged = useCallback<OnViewableItemsChanged>(
-      (info) => {
-        const latest = latestRef.current;
-        list.viewableKeys = info.viewableItems
-          .filter(({ isViewable }) => isViewable)
-          // ViewToken.index is set for viewable items.
-          .map(({ item, index }) =>
-            latest.finalKeyExtractor(item, index as number)
-          );
-        sync(list);
-
-        if (isFunction(latest.onViewableItemsChanged)) {
-          latest.onViewableItemsChanged(info);
-        }
-      },
-      [list]
     );
 
     // Context values are memoized so that a re-render of this wrapper does
@@ -255,7 +244,9 @@ export function observe(List: React.ComponentType<any>): any {
           {...props}
           ref={ref}
           keyExtractor={keyExtractor}
-          onViewableItemsChanged={handleViewableItemsChanged}
+          // FlashList captures this handler once at mount and never observes
+          // later identities, so it always has to be the same function.
+          onViewableItemsChanged={reportReader.handleViewableItemsChanged}
           renderItem={useCallback(
             (itemProps: any) => {
               // A horizontal FlashList measures a hidden copy of an item.

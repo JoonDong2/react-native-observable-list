@@ -10,11 +10,12 @@ const propsByListName = new Map<string, any>();
 // item, as in FlatList. With `rendersNewDataOnly` the cells ignore every other
 // change, as in FlashList 1. `measured` adds the hidden copy of an item that a
 // horizontal FlashList measures.
-function FakeList(props: any) {
+export function FakeList(props: any) {
   propsByListName.set(props.name, props);
+  const data = props.data ?? [];
   const cells = useMemo(
     () =>
-      props.data.map((item: string, index: number) => (
+      data.map((item: string, index: number) => (
         <React.Fragment key={props.recycle ? index : item}>
           {props.renderItem({ item, index })}
         </React.Fragment>
@@ -25,11 +26,11 @@ function FakeList(props: any) {
   return (
     <>
       {props.ListHeaderComponent}
-      {props.data.length === 0 ? props.ListEmptyComponent : null}
+      {data.length === 0 ? props.ListEmptyComponent : null}
       {cells}
       {props.measured
         ? props.renderItem({
-            item: props.data[0],
+            item: data[0],
             index: 0,
             target: 'Measurement',
           })
@@ -49,13 +50,16 @@ export function ObservableList(props: any) {
 // Reports the visible items of a list outside `act`, as a timer or a native
 // event does.
 export const emitViewable = (listName: string, ...items: string[]) => {
-  const { data, onViewableItemsChanged } = propsByListName.get(listName);
+  const { data, onViewableItemsChanged, recycle } =
+    propsByListName.get(listName);
   onViewableItemsChanged({
     viewableItems: items.map((item) => ({
       item,
       index: data.indexOf(item),
       key: item,
       isViewable: true,
+      // Only FlashList adds it.
+      ...(recycle ? { timestamp: Date.now() } : null),
     })),
     changed: [],
   });

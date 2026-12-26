@@ -8,11 +8,12 @@ import {
   View,
   type FlatListProps,
 } from 'react-native';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { observe } from '../index';
 import { FirstItem, Item } from '../__fixtures__/FakeList';
 
 const ObservableFlatList = observe(FlatList);
+const ObservableSectionList = observe(SectionList);
 
 const LENGTH = 100;
 const toItems = (...ids: string[]) => ids.map((id) => ({ id }));
@@ -117,6 +118,69 @@ test('a list in a row and a list in the header follow the outer list', () => {
   expect(log).toEqual(['enter in the row']);
 });
 
+describe.each([
+  [
+    'FlatList',
+    (log: string[], ids: string[]) =>
+      list('list', {
+        data: toItems(...ids),
+        renderItem: ({ item }) => <Item id={item.id} log={log} />,
+      }),
+  ],
+  [
+    // The header of the section takes the first place.
+    'SectionList',
+    (log: string[], ids: string[]) => (
+      <ObservableSectionList
+        testID="list"
+        sections={ids.length > 0 ? [{ data: toItems(...ids) }] : []}
+        getItemLayout={(_data, index) => ({
+          length: LENGTH,
+          offset: LENGTH * index,
+          index,
+        })}
+        renderItem={({ item }) => <Item id={item.id} log={log} />}
+      />
+    ),
+  ],
+])('a %s that was emptied and filled again', (_name, ui) => {
+  const setup = () => {
+    const log: string[] = [];
+    render(ui(log, ['a', 'b', 'c']));
+    scrollTo('list', 0);
+    expect(log.shift()).toBe('enter a');
+    log.length = 0;
+    screen.update(ui(log, []));
+    return log;
+  };
+
+  const fill = (log: string[], ids: string[]) => {
+    screen.update(ui(log, ids));
+    const height = LENGTH * ids.length;
+    fireEvent(screen.getByTestId('list'), 'contentSizeChange', 200, height);
+    // In small steps, because React renders at the end of each `act`.
+    for (let time = 0; time < 1000; time += 10) {
+      act(() => {
+        jest.advanceTimersByTime(10);
+      });
+    }
+  };
+
+  test('does not let the old items enter below new ones', () => {
+    const log = setup();
+    fill(log, ['x', 'y', 'z', 'a', 'b', 'c']);
+    expect(log[0]).toBe('enter x');
+    expect(log).not.toContain('enter a');
+  });
+
+  test('lets the same items enter again', () => {
+    const log = setup();
+    fill(log, ['a', 'b', 'c']);
+    expect(log[0]).toBe('enter a');
+    expect(log).not.toContain('enter c');
+  });
+});
+
 // 타입 수준 검증: jest는 타입을 검사하지 않으므로 이 블록은 yarn typecheck(tsc)로 검증된다.
 interface Row {
   id: string;
@@ -132,7 +196,6 @@ function Carousel<T>(_props: {
 }
 
 export function typeChecks(rows: Row[], ref: React.RefObject<FlatList<Row>>) {
-  const ObservableSectionList = observe(SectionList);
   const ObservableAnimatedList = observe(Animated.FlatList);
   const ObservableCarousel = observe(Carousel);
 
