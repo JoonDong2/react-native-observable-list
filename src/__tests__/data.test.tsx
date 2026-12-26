@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { act, render } from '@testing-library/react-native';
 import { observe } from '../index';
 import {
+  createReport,
   FakeList,
   FirstItem,
   Item,
@@ -605,6 +606,88 @@ test('the first item changes when the items of a FlatList move and change their 
   screen.update(ui(['x', 'b', 'a', 'c']));
   wait(500);
   expect(log).toEqual(['not first a', 'first b']);
+});
+
+const indexOf = (data: string[], item: string) => data.indexOf(item);
+
+// FlatList looks up the items before it waits for its `minimumViewTime`.
+describe('when the `data` changes before a FlatList reports it', () => {
+  const setupLateReport = (List: any = ObservableList) => {
+    const log: string[] = [];
+    const ui = (data: string[]) => (
+      <List
+        name="list"
+        data={data}
+        keyExtractor={String}
+        viewabilityConfig={{ minimumViewTime: 500 }}
+        renderItem={({ item }: any) => (
+          <>
+            <Item id={item} log={log} />
+            <FirstItem id={item} log={log} />
+          </>
+        )}
+      />
+    );
+    return { log, ui };
+  };
+
+  test('the first item is the first one in the new order', () => {
+    const { log, ui } = setupLateReport();
+    const screen = render(ui(['a', 'b', 'c']));
+    const report = createReport('list', 'a', 'b', 'c');
+    screen.update(ui(['c', 'a', 'b']));
+    wait(100);
+    screen.update(ui(['b', 'a', 'c']));
+    wait(400);
+    act(report);
+    expect(log).toContain('first b');
+    log.length = 0;
+
+    screen.update(ui(['c', 'b', 'a']));
+    wait(1000);
+    expect(log).toEqual(['not first b', 'first c']);
+  });
+
+  test('items that replace the reported ones do not enter yet', () => {
+    const { log, ui } = setupLateReport();
+    const screen = render(ui(['a', 'b']));
+    const report = createReport('list', 'a', 'b');
+    screen.update(ui(['a', 'x']));
+    act(report);
+    expect(log).toEqual(['enter a', 'first a']);
+  });
+
+  // The cells do not have the order of the list then.
+  test.each([
+    ['leaves out the index', {}, 0, () => undefined],
+    // After the `minimumViewTime`, a FlatList knows about the new `data`.
+    ['gives the index in its `data`', {}, 500, indexOf],
+    // A FlashList always does.
+    ['gives the index in its `data`', { recycle: true }, 0, indexOf],
+  ])(
+    'the first item is the reported one in a component that sorts and %s, %j',
+    (_name, kind, time, getIndex) => {
+      const SortedList = ({ data, renderItem, ...props }: any) => (
+        <FakeList
+          {...props}
+          {...kind}
+          data={[...data].sort()}
+          renderItem={({ item }: any) =>
+            renderItem({ item, index: getIndex(data, item) })
+          }
+        />
+      );
+      const { log, ui } = setupLateReport(observe(SortedList as any));
+      const screen = render(ui(['b', 'c']));
+      const data = ['b', 'c', 'a'];
+      screen.update(ui(data));
+
+      wait(time);
+      screen.update(ui(data));
+      showItems('list', 'a', 'b', 'c');
+      expect(log).toContain('first a');
+    }
+  );
 });
 
 let block = (_item: string) => {};

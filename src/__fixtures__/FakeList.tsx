@@ -71,28 +71,27 @@ export function ObservableList(props: any) {
   return <ObservedFakeList keyExtractor={String} {...props} />;
 }
 
-// Reports the visible items of a list outside `act`, as a timer or a native
-// event does.
-export const emitViewable = (listName: string, ...items: string[]) => {
-  const {
-    data,
-    onViewableItemsChanged,
-    recycle,
-    keepsMovedItems,
-    reportsPlaces,
-  } = propsByListName.get(listName);
-  onViewableItemsChanged({
-    viewableItems: items.map((item) => ({
-      item,
-      index: data.indexOf(item),
-      key: reportsPlaces ? String(data.indexOf(item)) : item,
-      isViewable: true,
-      // Only FlashList adds it.
-      ...(recycle || keepsMovedItems ? { timestamp: Date.now() } : null),
-    })),
-    changed: [],
-  });
+// Returns a function that reports the visible items of a list.
+export const createReport = (listName: string, ...items: string[]) => {
+  const { data, recycle, keepsMovedItems, reportsPlaces } =
+    propsByListName.get(listName);
+  const viewableItems = items.map((item) => ({
+    item,
+    index: data.indexOf(item),
+    key: reportsPlaces ? String(data.indexOf(item)) : item,
+    isViewable: true,
+    // Only FlashList adds it.
+    ...(recycle || keepsMovedItems ? { timestamp: Date.now() } : null),
+  }));
+  return () =>
+    propsByListName
+      .get(listName)
+      .onViewableItemsChanged({ viewableItems, changed: [] });
 };
+
+// Reports outside `act`, as a timer or a native event does.
+export const emitViewable = (listName: string, ...items: string[]) =>
+  createReport(listName, ...items)();
 
 export const showItems = (listName: string, ...items: string[]) => {
   act(() => emitViewable(listName, ...items));

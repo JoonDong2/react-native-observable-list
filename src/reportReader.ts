@@ -62,6 +62,8 @@ export const createReportReader = (
   };
   /** Whether the cells were rendered again and did not match the report yet. */
   let isRefreshed = false;
+  /** When the `data` changed the last time. */
+  let dataTime = 0;
   const timers = new Set<ReturnType<typeof setTimeout>>();
 
   const wait = (time: number, then: () => void) => {
@@ -152,24 +154,39 @@ export const createReportReader = (
   };
 
   const handleViewableItemsChanged: OnViewableItemsChanged = (info) => {
-    const { data, keyExtractor, onViewableItemsChanged } = props;
+    const { data, keyExtractor, onViewableItemsChanged, viewabilityConfig } =
+      props;
     const viewableItems = info.viewableItems.filter(
       ({ isViewable }) => isViewable
     );
     // ViewToken.index is set for viewable items.
-    const keys = viewableItems.map(({ item, index }) =>
+    let keys = viewableItems.map(({ item, index }) =>
       keyExtractor(item, index as number)
     );
+    const isAboutPlaces = viewableItems.some(
+      (token, place) =>
+        // Only FlashList adds it.
+        'timestamp' in token ||
+        // As in the carousel of the README. The key is not that of the item.
+        (token.key === String(token.index) && token.key !== keys[place])
+    );
+    // FlatList looks up the items before it waits for its `minimumViewTime`. If
+    // the `data` has changed since then, they may have another order now.
+    if (
+      !isAboutPlaces &&
+      Date.now() - dataTime < (viewabilityConfig?.minimumViewTime ?? 0)
+    ) {
+      const orderedKeys = [...cells]
+        .filter(({ index, item }) => item === data?.[index])
+        .sort((a, b) => a.index - b.index)
+        .map(({ key }) => key)
+        .filter((key) => keys.includes(key));
+      if (orderedKeys.length === keys.length) keys = orderedKeys;
+    }
     report = {
       keys,
       indexes: viewableItems.map(({ index }) => index as number),
-      isAboutPlaces: viewableItems.some(
-        (token, place) =>
-          // Only FlashList adds it.
-          'timestamp' in token ||
-          // As in the carousel of the README. The key is not that of the item.
-          (token.key === String(token.index) && token.key !== keys[place])
-      ),
+      isAboutPlaces,
       hasSections: viewableItems.some(({ section }) => section),
       isAboutData: viewableItems.every(
         ({ item, index }) => item === data?.[index as number]
@@ -194,6 +211,7 @@ export const createReportReader = (
 
   return {
     setProps: (nextProps: ListProps) => {
+      if (nextProps.data !== props.data) dataTime = Date.now();
       props = nextProps;
     },
     /** Returns a function that removes the cell again. */
