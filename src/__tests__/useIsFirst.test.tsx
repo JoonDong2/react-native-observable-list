@@ -1,6 +1,11 @@
 // useIsFirst가 화면의 첫 항목이 바뀔 때만 실행되는지 검증하는 테스트
 import { render } from '@testing-library/react-native';
-import { FirstItem, ObservableList, showItems } from '../__fixtures__/FakeList';
+import {
+  FirstItem,
+  Item,
+  ObservableList,
+  showItems,
+} from '../__fixtures__/FakeList';
 
 const list = (log: string[], props?: object) => (
   <ObservableList
@@ -26,6 +31,31 @@ test('hooks that mount in visible rows run only in the first row', () => {
 
   showItems('list', 'b', 'c');
   expect(log).toEqual(['not first a', 'first b']);
+});
+
+test('the first item changes after the other items of the same event', () => {
+  const log: string[] = [];
+  render(
+    list(log, {
+      renderItem: ({ item }: any) => (
+        <>
+          <Item id={item} log={log} />
+          <FirstItem id={item} log={log} />
+        </>
+      ),
+    })
+  );
+  showItems('list', 'a', 'b');
+  log.length = 0;
+
+  showItems('list', 'c');
+  expect(log).toEqual([
+    'enter c',
+    'leave a',
+    'leave b',
+    'not first a',
+    'first c',
+  ]);
 });
 
 describe('when the list is disabled and enabled', () => {

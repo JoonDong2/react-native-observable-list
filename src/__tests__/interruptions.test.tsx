@@ -109,7 +109,7 @@ test('an item that leaves between the disabling render and its effects still lea
   expect(log).toEqual(['leave a']);
 });
 
-test('an item that enters again while its cell is being recycled leaves again', async () => {
+test('an item does not enter again while its cell is being recycled', async () => {
   const log: string[] = [];
   const ui = (visibleItem: string) => (
     <ObservableList
@@ -127,7 +127,7 @@ test('an item that enters again while its cell is being recycled leaves again', 
     renderer.update(ui('b'));
     emitViewable('list', 'a');
   });
-  expect(log).toEqual(['leave a', 'enter a', 'leave a']);
+  expect(log).toEqual(['leave a']);
 });
 
 test('items after a callback that threw enter on the next event', () => {

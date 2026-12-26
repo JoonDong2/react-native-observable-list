@@ -1,5 +1,5 @@
 // 보이는 항목을 테스트가 직접 정하는 가짜 리스트와, 콜백 실행을 기록하는 항목 컴포넌트
-import React from 'react';
+import React, { useMemo } from 'react';
 import { act } from '@testing-library/react-native';
 import { observe, useInViewPort, useIsFirst } from '../index';
 
@@ -7,18 +7,25 @@ const propsByListName = new Map<string, any>();
 
 // With `recycle` a cell belongs to its position, so changing the data gives a
 // mounted cell another item, as in FlashList. Without it a cell belongs to its
-// item, as in FlatList.
+// item, as in FlatList. With `rendersNewDataOnly` the cells ignore every other
+// change, as in FlashList 1.
 function FakeList(props: any) {
   propsByListName.set(props.name, props);
+  const cells = useMemo(
+    () =>
+      props.data.map((item: string, index: number) => (
+        <React.Fragment key={props.recycle ? index : item}>
+          {props.renderItem({ item, index })}
+        </React.Fragment>
+      )),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [props.rendersNewDataOnly ? props.data : props]
+  );
   return (
     <>
       {props.ListHeaderComponent}
       {props.data.length === 0 ? props.ListEmptyComponent : null}
-      {props.data.map((item: string, index: number) => (
-        <React.Fragment key={props.recycle ? index : item}>
-          {props.renderItem({ item, index })}
-        </React.Fragment>
-      ))}
+      {cells}
       {props.ListFooterComponent}
     </>
   );

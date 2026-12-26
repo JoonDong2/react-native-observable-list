@@ -1,7 +1,7 @@
 // 셀이 다른 항목에 재활용될 때 이전 항목의 이탈이 사라지지 않는지 검증하는 테스트
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
-import { render } from '@testing-library/react-native';
+import { act, render } from '@testing-library/react-native';
 import { Observer, useInViewPort } from '../index';
 import {
   FirstItem,
@@ -157,6 +157,35 @@ test.each([
 
   screen.update(list(['b'], renderItem));
   expect(log).toEqual(['leave a/x', 'leave a/y']);
+});
+
+test('a hook that mounts late in a nested cell belongs to the current row', () => {
+  const log: string[] = [];
+  let load = () => {};
+  const LateItem = () => {
+    const [isLoaded, setIsLoaded] = useState(false);
+    load = () => setIsLoaded(true);
+    return isLoaded ? <Item id="x" log={log} /> : null;
+  };
+  const sharedData = ['x'];
+  const renderItem = () => (
+    <ObservableList
+      rendersNewDataOnly
+      name="inner"
+      data={sharedData}
+      renderItem={() => <LateItem />}
+    />
+  );
+  const screen = render(list(['a'], renderItem));
+  showItems('inner', 'x');
+  screen.update(list(['b'], renderItem));
+  showItems('list', 'b');
+
+  act(() => load());
+  expect(log.splice(0)).toEqual(['enter x']);
+
+  showItems('list');
+  expect(log).toEqual(['leave x']);
 });
 
 test('a nested list whose rows share their keys starts over in a recycled cell', () => {
