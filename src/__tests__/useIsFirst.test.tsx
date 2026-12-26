@@ -27,3 +27,72 @@ test('hooks that mount in visible rows run only in the first row', () => {
   showItems('list', 'b', 'c');
   expect(log).toEqual(['not first a', 'first b']);
 });
+
+describe('when the list is disabled and enabled', () => {
+  test('enabling reports the first item that is already visible', () => {
+    const log: string[] = [];
+    const screen = render(list(log, { observeEnabled: false }));
+    showItems('list', 'a', 'b');
+    expect(log).toEqual([]);
+
+    screen.update(list(log, { observeEnabled: true }));
+    expect(log).toEqual(['first a']);
+  });
+
+  test('a first item that changed in the meantime is reported on enabling', () => {
+    const log: string[] = [];
+    const screen = render(list(log));
+    showItems('list', 'a', 'b');
+    screen.update(list(log, { observeEnabled: false }));
+    expect(log.splice(0)).toEqual(['first a']);
+
+    showItems('list', 'b', 'c');
+    expect(log).toEqual([]);
+
+    screen.update(list(log, { observeEnabled: true }));
+    expect(log).toEqual(['not first a', 'first b']);
+  });
+
+  test('the same first item is not reported again', () => {
+    const log: string[] = [];
+    const screen = render(list(log));
+    showItems('list', 'a', 'b');
+    expect(log.splice(0)).toEqual(['first a']);
+
+    screen.update(list(log, { observeEnabled: false }));
+    screen.update(list(log, { observeEnabled: true }));
+    expect(log).toEqual([]);
+  });
+});
+
+describe('in a nested list', () => {
+  const nested = (log: string[]) => (
+    <ObservableList
+      name="outer"
+      data={['row1', 'row2']}
+      renderItem={({ item }: any) => (item === 'row1' ? list(log) : null)}
+    />
+  );
+
+  test('the first item is reported once its row becomes visible', () => {
+    const log: string[] = [];
+    render(nested(log));
+    showItems('list', 'a', 'b');
+    expect(log).toEqual([]);
+
+    showItems('outer', 'row1');
+    expect(log).toEqual(['first a']);
+  });
+
+  test('the same first item is not reported again when its row returns', () => {
+    const log: string[] = [];
+    render(nested(log));
+    showItems('outer', 'row1');
+    showItems('list', 'a', 'b');
+    expect(log.splice(0)).toEqual(['first a']);
+
+    showItems('outer', 'row2');
+    showItems('outer', 'row1');
+    expect(log).toEqual([]);
+  });
+});

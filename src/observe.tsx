@@ -132,6 +132,10 @@ export function observe<L extends React.ComponentType<any>>(
       };
     }, [keyExtractor]);
 
+    // Key of the first item in the last event.
+    const reportedFirstKey = useRef<any>();
+    // Key of the item that the `useIsFirst` callbacks treat as the first one.
+    // It falls behind the reported one while the list is disabled.
     const firstKey = useRef<any>();
     const viewableKeys = useRef<Set<any>>(new Set()).current;
 
@@ -165,11 +169,23 @@ export function observe<L extends React.ComponentType<any>>(
       [canEnter]
     );
 
+    const syncFirstItem = useCallback(() => {
+      if (!enabledRef.current) return;
+
+      const previousKey = firstKey.current;
+      firstKey.current = reportedFirstKey.current;
+      if (firstKey.current !== previousKey) {
+        leaveItem(isFirstStore, previousKey);
+      }
+      enterItem(isFirstStore, firstKey.current, canBeFirst);
+    }, [canBeFirst, isFirstStore]);
+
     const enterViewableItems = useCallback(() => {
       viewableKeys.forEach((itemKey) => {
         enterItem(inViewPortStore, itemKey, canEnter);
       });
-    }, [canEnter, inViewPortStore, viewableKeys]);
+      syncFirstItem();
+    }, [canEnter, inViewPortStore, syncFirstItem, viewableKeys]);
 
     const leaveViewableItems = useCallback(() => {
       viewableKeys.forEach((itemKey) => {
@@ -229,20 +245,13 @@ export function observe<L extends React.ComponentType<any>>(
     const handleFirstKey: OnViewableItemsChanged = useCallback(
       ({ viewableItems }) => {
         const first = viewableItems[0];
-        const firstItemKey =
+        reportedFirstKey.current =
           first === undefined
             ? undefined
             : finalKeyExtractor(first.item, first.index as number);
-
-        if (enabledRef.current && firstItemKey !== firstKey.current) {
-          const prevKey = firstKey.current;
-          firstKey.current = firstItemKey;
-
-          leaveItem(isFirstStore, prevKey);
-          enterItem(isFirstStore, firstItemKey, canBeFirst);
-        }
+        syncFirstItem();
       },
-      [canBeFirst, finalKeyExtractor, isFirstStore]
+      [finalKeyExtractor, syncFirstItem]
     );
 
     // FlashList captures `onViewableItemsChanged` once at mount and never
