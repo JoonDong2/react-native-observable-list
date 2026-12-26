@@ -555,6 +555,23 @@ describe.each([
     expect(log).toEqual(['enter a']);
   });
 
+  test('they wait again when that happens twice', () => {
+    const { log, ui } = setup();
+    const screen = render(ui(['a']));
+    showItems('list', 'a');
+    log.length = 0;
+    screen.update(ui(noData));
+    screen.update(ui(['a']));
+    wait(300);
+
+    screen.update(ui(noData));
+    screen.update(ui(['a']));
+    wait(499);
+    expect(log).toEqual([]);
+    wait(1);
+    expect(log).toEqual(['enter a']);
+  });
+
   test('they do not enter if there are new items above them', () => {
     const { log, ui } = setup();
     const screen = render(ui(['a', 'b']));

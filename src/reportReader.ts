@@ -229,10 +229,9 @@ export const createReportReader = (
       isUpToDate = true;
 
       const keys = readCells();
-      if (isSameOrder(keys, list.viewableKeys)) return;
       if (cells.size === 0) {
         show(keys);
-      } else {
+      } else if (!isSameOrder(keys, list.viewableKeys)) {
         showLater(keys);
       }
     },
