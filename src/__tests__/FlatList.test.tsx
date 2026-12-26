@@ -1,19 +1,30 @@
-// 실제 FlatList가 보내는 이벤트로 항목이 추적되는지 검증하는 테스트
-import { FlatList, View } from 'react-native';
+// 실제 FlatList가 보내는 이벤트로 항목이 추적되는지, observe가 리스트의 타입을 유지하는지 검증하는 테스트
+import type React from 'react';
+import {
+  Animated,
+  FlatList,
+  SectionList,
+  Text,
+  View,
+  type FlatListProps,
+} from 'react-native';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { observe } from '../index';
 import { FirstItem, Item } from '../__fixtures__/FakeList';
 
-const ObservableFlatList = observe(FlatList) as any;
+const ObservableFlatList = observe(FlatList);
 
 const LENGTH = 100;
 const toItems = (...ids: string[]) => ids.map((id) => ({ id }));
 
 // Every item is 100 long, and the list shows 200 of its content.
-const list = (testID: string, props: object) => (
+const list = (
+  testID: string,
+  props: FlatListProps<{ id: string }> & { observeEnabled?: boolean }
+) => (
   <ObservableFlatList
     testID={testID}
-    getItemLayout={(_data: unknown, index: number) => ({
+    getItemLayout={(_data, index) => ({
       length: LENGTH,
       offset: LENGTH * index,
       index,
@@ -49,7 +60,7 @@ test('items enter and leave while the list scrolls', () => {
   render(
     list('list', {
       data: toItems('a', 'b', 'c', 'd'),
-      renderItem: ({ item }: any) => (
+      renderItem: ({ item }) => (
         <View>
           <Item id={item.id} log={log} />
           <FirstItem id={item.id} log={log} />
@@ -77,7 +88,7 @@ test('a list in a row and a list in the header follow the outer list', () => {
     list('outer', {
       observeEnabled,
       data: toItems('row1', 'row2', 'row3', 'row4'),
-      renderItem: ({ item }: any) =>
+      renderItem: ({ item }) =>
         item.id === 'row1' ? inner('inner', 'in the row') : null,
       ListHeaderComponent: inner('header', 'in the header'),
     });
@@ -105,3 +116,69 @@ test('a list in a row and a list in the header follow the outer list', () => {
   scrollTo('outer', 0);
   expect(log).toEqual(['enter in the row']);
 });
+
+// 타입 수준 검증: jest는 타입을 검사하지 않으므로 이 블록은 yarn typecheck(tsc)로 검증된다.
+interface Row {
+  id: string;
+  title: string;
+}
+
+function Carousel<T>(_props: {
+  data: T[];
+  renderItem: (info: { item: T }) => React.ReactElement;
+  onViewableItemsChanged?: () => void;
+}) {
+  return null;
+}
+
+export function typeChecks(rows: Row[], ref: React.RefObject<FlatList<Row>>) {
+  const ObservableSectionList = observe(SectionList);
+  const ObservableAnimatedList = observe(Animated.FlatList);
+  const ObservableCarousel = observe(Carousel);
+
+  // A list whose `item` turned into `any` would accept the missing field.
+  const inferred = [
+    <ObservableFlatList
+      ref={ref}
+      observeEnabled
+      data={rows}
+      // @ts-expect-error: `missing` is not a field of the inferred item type.
+      renderItem={({ item }) => <Text key={item.title}>{item.missing}</Text>}
+    />,
+    <ObservableSectionList
+      observeEnabled
+      sections={[{ data: rows }]}
+      // @ts-expect-error: `missing` is not a field of the inferred item type.
+      renderItem={({ item }) => <Text key={item.title}>{item.missing}</Text>}
+    />,
+    <ObservableAnimatedList
+      observeEnabled
+      data={rows}
+      // @ts-expect-error: `missing` is not a field of the inferred item type.
+      renderItem={({ item }) => <Text key={item.title}>{item.missing}</Text>}
+    />,
+    <ObservableCarousel
+      observeEnabled
+      data={rows}
+      // @ts-expect-error: `missing` is not a field of the inferred item type.
+      renderItem={({ item }) => <Text key={item.title}>{item.missing}</Text>}
+    />,
+  ];
+
+  const deprecatedName = (
+    <ObservableFlatList $$enabled data={rows} renderItem={() => null} />
+  );
+
+  const rejected = [
+    // @ts-expect-error: observeEnabled is a boolean.
+    <ObservableFlatList observeEnabled="" data={rows} renderItem={null} />,
+    // @ts-expect-error: a misspelled prop is still an error.
+    <ObservableFlatList observeEnable data={rows} renderItem={null} />,
+    // @ts-expect-error: View takes neither of the props that observe needs.
+    observe(View),
+    // @ts-expect-error: the component does not take onViewableItemsChanged.
+    observe((_props: { renderItem: () => null }) => null),
+  ];
+
+  return { inferred, deprecatedName, rejected };
+}

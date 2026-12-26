@@ -94,15 +94,37 @@ export const useItemRef = <T,>(value: T) => {
   return ref;
 };
 
-export function observe<L extends React.ComponentType<any>>(
-  List: L &
-    (
-      | 'onViewableItemsChanged'
-      | 'renderItem' extends keyof React.ComponentProps<L>
-      ? unknown
-      : never)
-): L {
-  return React.forwardRef<L, any>(function (
+// Not exported, so that TypeScript writes it out in the declarations of an app
+// that exports an observed list. Those cannot refer to a module of this package.
+type ObserveProps = {
+  /** While `false`, no item of the list counts as being in the viewport. */
+  observeEnabled?: boolean;
+  /** @deprecated Use `observeEnabled` instead. */
+  $$enabled?: boolean;
+};
+
+// `undefined` never matches a component's props, so `observe` rejects components
+// that lack one of these props.
+type RequiresListProps<P> =
+  | 'onViewableItemsChanged'
+  | 'renderItem' extends keyof P
+  ? unknown
+  : undefined;
+
+// Each overload keeps the type parameters of the list, so that the item type is
+// still inferred from `data`: classes such as FlatList, function components, and
+// a `React.ComponentType` that can be either.
+export function observe<L extends React.ComponentClass<any>>(
+  List: L & RequiresListProps<React.ComponentProps<L>>
+): L & (new (...args: any[]) => { props: Readonly<ObserveProps> });
+export function observe<P extends RequiresListProps<P>, R>(
+  List: (props: P) => R
+): (props: P & ObserveProps) => R;
+export function observe<P extends RequiresListProps<P>>(
+  List: React.ComponentType<P>
+): React.ComponentType<P & ObserveProps>;
+export function observe(List: React.ComponentType<any>): any {
+  return React.forwardRef<any, any>(function (
     {
       onViewableItemsChanged,
       keyExtractor,
@@ -345,5 +367,5 @@ export function observe<L extends React.ComponentType<any>>(
         />
       </ConfigurationContext.Provider>
     );
-  }) as unknown as L;
+  });
 }
