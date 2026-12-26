@@ -214,3 +214,34 @@ test('a hook in the header of a nested list follows the outer row', () => {
   showItems('outer', 'row2');
   expect(log).toEqual(['leave title']);
 });
+
+test('the hidden copy of an item that a list measures is not tracked', () => {
+  const log: string[] = [];
+  const row = (
+    <ObservableList
+      measured
+      name="measured"
+      data={['m']}
+      renderItem={({ target }: any) => {
+        const suffix = target === 'Measurement' ? ' (hidden)' : '';
+        return (
+          <>
+            <Item id={`m${suffix}`} log={log} />
+            <ObservableList
+              name={`inner${suffix}`}
+              data={['x']}
+              renderItem={() => <Item id={`x${suffix}`} log={log} />}
+            />
+          </>
+        );
+      }}
+    />
+  );
+  render(withRow(row));
+
+  showItems('outer', 'row1');
+  showItems('measured', 'm');
+  showItems('inner', 'x');
+  showItems('inner (hidden)', 'x');
+  expect(log).toEqual(['enter m', 'enter x']);
+});

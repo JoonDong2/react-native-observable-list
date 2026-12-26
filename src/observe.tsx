@@ -27,6 +27,7 @@ const EMPTY_DEPS: any[] = [];
 const ConfigurationContext = createContext<{ enabled?: boolean }>({
   enabled: true,
 });
+const DISABLED = { enabled: false };
 
 // The item around a component. It is provided per item, not around the whole
 // list: a header, a footer and an empty slot are not items, so a list or a hook
@@ -256,14 +257,27 @@ export function observe(List: React.ComponentType<any>): any {
           keyExtractor={keyExtractor}
           onViewableItemsChanged={handleViewableItemsChanged}
           renderItem={useCallback(
-            (itemProps: any) => (
-              <ItemProvider
-                list={list}
-                itemKey={finalKeyExtractor(itemProps.item, itemProps.index)}
-              >
-                {renderItem(itemProps)}
-              </ItemProvider>
-            ),
+            (itemProps: any) => {
+              // A horizontal FlashList measures a hidden copy of an item.
+              if (itemProps.target === 'Measurement') {
+                return (
+                  <ConfigurationContext.Provider value={DISABLED}>
+                    <ItemContext.Provider value={undefined}>
+                      {renderItem(itemProps)}
+                    </ItemContext.Provider>
+                  </ConfigurationContext.Provider>
+                );
+              }
+
+              return (
+                <ItemProvider
+                  list={list}
+                  itemKey={finalKeyExtractor(itemProps.item, itemProps.index)}
+                >
+                  {renderItem(itemProps)}
+                </ItemProvider>
+              );
+            },
             [finalKeyExtractor, list, renderItem]
           )}
         />

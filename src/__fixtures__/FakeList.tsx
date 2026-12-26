@@ -8,7 +8,8 @@ const propsByListName = new Map<string, any>();
 // With `recycle` a cell belongs to its position, so changing the data gives a
 // mounted cell another item, as in FlashList. Without it a cell belongs to its
 // item, as in FlatList. With `rendersNewDataOnly` the cells ignore every other
-// change, as in FlashList 1.
+// change, as in FlashList 1. `measured` adds the hidden copy of an item that a
+// horizontal FlashList measures.
 function FakeList(props: any) {
   propsByListName.set(props.name, props);
   const cells = useMemo(
@@ -26,6 +27,13 @@ function FakeList(props: any) {
       {props.ListHeaderComponent}
       {props.data.length === 0 ? props.ListEmptyComponent : null}
       {cells}
+      {props.measured
+        ? props.renderItem({
+            item: props.data[0],
+            index: 0,
+            target: 'Measurement',
+          })
+        : null}
       {props.ListFooterComponent}
     </>
   );
