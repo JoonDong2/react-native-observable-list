@@ -1,5 +1,5 @@
 // 실제 FlatList가 보내는 이벤트로 항목이 추적되는지, observe가 리스트의 타입을 유지하는지 검증하는 테스트
-import type React from 'react';
+import React, { useEffect } from 'react';
 import {
   Animated,
   FlatList,
@@ -116,6 +116,34 @@ test('a list in a row and a list in the header follow the outer list', () => {
   expect(log.splice(0)).toEqual(['leave in the row']);
   scrollTo('outer', 0);
   expect(log).toEqual(['enter in the row']);
+});
+
+test('the ref refers to the list itself', () => {
+  const ref = React.createRef<FlatList>();
+  render(<ObservableFlatList ref={ref} data={[]} renderItem={null} />);
+  expect(ref.current).toBeInstanceOf(FlatList);
+});
+
+test('the list keeps the cells of its items with the `keyExtractor`', () => {
+  const mounted: string[] = [];
+  const Name = ({ name }: { name: string }) => {
+    useEffect(() => {
+      mounted.push(name);
+      // Only when it mounts.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+    return null;
+  };
+  const ui = (...names: string[]) => (
+    <ObservableFlatList
+      data={names.map((name) => ({ name }))}
+      keyExtractor={({ name }) => name}
+      renderItem={({ item }) => <Name name={item.name} />}
+    />
+  );
+  render(ui('a', 'b'));
+  screen.update(ui('new', 'a', 'b'));
+  expect(mounted).toEqual(['a', 'b', 'new']);
 });
 
 describe.each([
