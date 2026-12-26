@@ -185,7 +185,13 @@ export const addContent = (
 
 /** Returns a function that removes the registration again. */
 export const register = (item: MountedItem, registration: Registration) => {
+  // Effects are off in a hidden `Activity`. In the meantime the item may have
+  // left, or its cell may have been recycled.
+  if (registration.item !== item || hasLeft(registration)) {
+    leaveSafely(registration);
+  }
   registration.item = item;
+
   const remove = addContent(item, registration);
   if (canEnter(registration)) enter(registration);
   return remove;

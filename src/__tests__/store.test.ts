@@ -3,6 +3,7 @@ import {
   createList,
   enter,
   leave,
+  recycle,
   register,
   sync,
   type MountedItem,
@@ -129,4 +130,61 @@ test('the list forgets a key when nothing is left in its items', () => {
   expect(list.contents.has('a')).toBe(true);
   removeSecond();
   expect(list.contents.has('a')).toBe(false);
+});
+
+// React turns the effects of a hidden `Activity` off and later on again, so the
+// hooks in there miss what happens in between.
+describe('when a hook registers again', () => {
+  const setup = (callback: Callback) => {
+    const list = createList();
+    const item = createItem('a', list);
+    const registration = createRegistration(callback, item);
+    list.viewableKeys = ['a'];
+    const hide = register(item, registration);
+    return { list, item, registration, hide };
+  };
+
+  test('it stays entered if its item is still visible', () => {
+    const log: string[] = [];
+    const { item, registration, hide } = setup(tracked('a', log));
+    hide();
+
+    register(item, registration);
+    expect(log).toEqual(['enter a']);
+  });
+
+  test('it leaves if its item left in the meantime', () => {
+    const log: string[] = [];
+    const { list, item, registration, hide } = setup(tracked('a', log));
+    hide();
+    list.viewableKeys = [];
+    sync(list);
+    expect(log.splice(0)).toEqual(['enter a']);
+
+    register(item, registration);
+    expect(log).toEqual(['leave a']);
+  });
+
+  test('it leaves the old item and enters the new one if its cell was recycled', () => {
+    const consoleError = jest.spyOn(console, 'error').mockImplementation();
+    const log: string[] = [];
+    const { list, item, registration, hide } = setup(() => {
+      log.push('enter a');
+      return () => {
+        log.push('leave a');
+        throw new Error('a cannot leave');
+      };
+    });
+    hide();
+    recycle(item);
+    list.viewableKeys = ['b'];
+    sync(list);
+    expect(log.splice(0)).toEqual(['enter a']);
+
+    registration.callback = tracked('b', log);
+    register(createItem('b', list), registration);
+    expect(log).toEqual(['leave a', 'enter b']);
+    expect(consoleError.mock.calls).toEqual([[new Error('a cannot leave')]]);
+    consoleError.mockRestore();
+  });
 });
