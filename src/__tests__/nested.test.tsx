@@ -120,3 +120,97 @@ test('a list two levels deep follows every row above it', () => {
   showItems('outer', 'row1');
   expect(log).toEqual(['enter x']);
 });
+
+describe('a list outside the rows of another observable list', () => {
+  const carousel = (log: string[]) => (
+    <ObservableList
+      name="carousel"
+      data={['p', 'q']}
+      renderItem={({ item }: any) => <Item id={item} log={log} />}
+    />
+  );
+
+  test.each(['ListHeaderComponent', 'ListFooterComponent'])(
+    'is tracked in %s',
+    (slot) => {
+      const log: string[] = [];
+      render(
+        <ObservableList
+          name="outer"
+          data={['row1']}
+          renderItem={() => null}
+          {...{ [slot]: carousel(log) }}
+        />
+      );
+
+      showItems('carousel', 'p');
+      expect(log.splice(0)).toEqual(['enter p']);
+      showItems('carousel', 'q');
+      expect(log.sort()).toEqual(['enter q', 'leave p']);
+    }
+  );
+
+  test('is tracked in ListEmptyComponent', () => {
+    const log: string[] = [];
+    render(
+      <ObservableList
+        name="outer"
+        data={[]}
+        renderItem={() => null}
+        ListEmptyComponent={carousel(log)}
+      />
+    );
+
+    showItems('carousel', 'p');
+    expect(log).toEqual(['enter p']);
+  });
+
+  test('stops when the list around it is disabled', () => {
+    const log: string[] = [];
+    const ui = (observeEnabled: boolean) => (
+      <ObservableList
+        name="outer"
+        data={['row1']}
+        observeEnabled={observeEnabled}
+        renderItem={() => null}
+        ListHeaderComponent={carousel(log)}
+      />
+    );
+    const screen = render(ui(true));
+    showItems('carousel', 'p');
+    expect(log.splice(0)).toEqual(['enter p']);
+
+    screen.update(ui(false));
+    expect(log).toEqual(['leave p']);
+  });
+
+  test('follows the outer row when that list is nested itself', () => {
+    const log: string[] = [];
+    render(withRow(innerList([], { ListHeaderComponent: carousel(log) })));
+
+    showItems('carousel', 'p');
+    expect(log).toEqual([]);
+
+    showItems('outer', 'row1');
+    expect(log.splice(0)).toEqual(['enter p']);
+    showItems('outer', 'row2');
+    expect(log).toEqual(['leave p']);
+  });
+});
+
+test('a hook in the header of a nested list follows the outer row', () => {
+  const log: string[] = [];
+  render(
+    withRow(
+      innerList([], { ListHeaderComponent: <Item id="title" log={log} /> })
+    )
+  );
+
+  showItems('inner', 'x');
+  expect(log).toEqual([]);
+
+  showItems('outer', 'row1');
+  expect(log.splice(0)).toEqual(['enter title']);
+  showItems('outer', 'row2');
+  expect(log).toEqual(['leave title']);
+});

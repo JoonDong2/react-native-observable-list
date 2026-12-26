@@ -29,6 +29,9 @@ const ConfigurationContext = createContext<{ enabled?: boolean }>({
 
 type Register = (itemKey: any, registration: Registration) => () => void;
 
+// The list that the surrounding item belongs to. It is provided per item, not
+// around the whole list: a header, a footer and an empty slot are not items,
+// so a list or a hook in there belongs to whatever surrounds the list.
 const ListContext = createContext<
   | {
       registerInViewPort: Register;
@@ -39,8 +42,7 @@ const ListContext = createContext<
 >(undefined);
 
 // Holds the item key itself (compared by value), so that cell re-renders
-// do not push a fresh context value into memoized subtrees. `undefined`
-// means "not an item of an observable list".
+// do not push a fresh context value into memoized subtrees.
 const ItemKeyContext = createContext<any>(undefined);
 
 const useRegistration = (
@@ -53,8 +55,7 @@ const useRegistration = (
   const currentRef = useRef<{ itemKey: any; registration: Registration }>();
 
   useEffect(() => {
-    // If it is not an item of observable list.
-    if (!register || itemKey === undefined) return;
+    if (!register) return; // If it is not in an item of an observable list.
     let current = currentRef.current;
     if (current && current.itemKey === itemKey) {
       // deps changed: swap the callback in place, so that deps changes never
@@ -297,29 +298,29 @@ export function observe<L extends React.ComponentType<any>>(
 
     return (
       <ConfigurationContext.Provider value={configurationValue}>
-        <ListContext.Provider value={listValue}>
-          <ListComponent
-            {...props}
-            ref={ref}
-            keyExtractor={keyExtractor}
-            onViewableItemsChanged={handleViewableItemsChanged}
-            renderItem={useCallback(
-              (itemProps: any) => {
-                const itemKey = finalKeyExtractor(
-                  itemProps.item,
-                  itemProps.index
-                );
+        <ListComponent
+          {...props}
+          ref={ref}
+          keyExtractor={keyExtractor}
+          onViewableItemsChanged={handleViewableItemsChanged}
+          renderItem={useCallback(
+            (itemProps: any) => {
+              const itemKey = finalKeyExtractor(
+                itemProps.item,
+                itemProps.index
+              );
 
-                return (
+              return (
+                <ListContext.Provider value={listValue}>
                   <ItemKeyContext.Provider value={itemKey}>
                     {renderItem(itemProps)}
                   </ItemKeyContext.Provider>
-                );
-              },
-              [finalKeyExtractor, renderItem]
-            )}
-          />
-        </ListContext.Provider>
+                </ListContext.Provider>
+              );
+            },
+            [finalKeyExtractor, listValue, renderItem]
+          )}
+        />
       </ConfigurationContext.Provider>
     );
   }) as unknown as L;

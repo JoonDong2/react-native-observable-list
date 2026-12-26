@@ -64,3 +64,44 @@ test('items enter and leave while the list scrolls', () => {
   scrollTo('list', 100);
   expect(log.sort()).toEqual(['enter c', 'first b', 'leave a', 'not first a']);
 });
+
+test('a list in a row and a list in the header follow the outer list', () => {
+  const log: string[] = [];
+  const inner = (testID: string, id: string) =>
+    list(testID, {
+      horizontal: true,
+      data: toItems(id),
+      renderItem: () => <Item id={id} log={log} />,
+    });
+  const ui = (observeEnabled: boolean) =>
+    list('outer', {
+      observeEnabled,
+      data: toItems('row1', 'row2', 'row3', 'row4'),
+      renderItem: ({ item }: any) =>
+        item.id === 'row1' ? inner('inner', 'in the row') : null,
+      ListHeaderComponent: inner('header', 'in the header'),
+    });
+  render(ui(true));
+
+  scrollTo('header', 0);
+  scrollTo('inner', 0);
+  expect(log.splice(0)).toEqual(['enter in the header']);
+  scrollTo('outer', 0);
+  expect(log.splice(0)).toEqual(['enter in the row']);
+
+  screen.update(ui(false));
+  expect(log.splice(0).sort()).toEqual([
+    'leave in the header',
+    'leave in the row',
+  ]);
+  screen.update(ui(true));
+  expect(log.splice(0).sort()).toEqual([
+    'enter in the header',
+    'enter in the row',
+  ]);
+
+  scrollTo('outer', 200);
+  expect(log.splice(0)).toEqual(['leave in the row']);
+  scrollTo('outer', 0);
+  expect(log).toEqual(['enter in the row']);
+});
