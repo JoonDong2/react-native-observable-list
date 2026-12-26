@@ -40,4 +40,38 @@ describe('type declarations', () => {
       `${root}/lib/typescript/${output}/src/index.d.ts`
     );
   });
+
+  // An app that emits declarations cannot refer to modules inside the package.
+  test('of an exported observed list do not import an internal module', () => {
+    const source = `
+      import { FlatList } from 'react-native';
+      import { observe } from './index';
+      export const ObservableFlatList = observe(FlatList);
+    `;
+    const options: ts.CompilerOptions = {
+      declaration: true,
+      emitDeclarationOnly: true,
+      esModuleInterop: true,
+      jsx: ts.JsxEmit.ReactJSX,
+      module: ts.ModuleKind.ESNext,
+      moduleResolution: ts.ModuleResolutionKind.Bundler,
+      target: ts.ScriptTarget.ESNext,
+      types: [],
+    };
+    const host = ts.createCompilerHost(options);
+    const fileName = `${host.getCurrentDirectory()}/src/app.ts`;
+    const { getSourceFile } = host;
+    host.getSourceFile = (name, ...rest) =>
+      name === fileName
+        ? ts.createSourceFile(name, source, ts.ScriptTarget.ESNext)
+        : getSourceFile(name, ...rest);
+    const program = ts.createProgram([fileName], options, host);
+
+    let declarations = '';
+    program.emit(program.getSourceFile(fileName), (_name, text) => {
+      declarations = text;
+    });
+    expect(declarations).toContain('ObservableFlatList: typeof FlatList');
+    expect(declarations).not.toContain('import(');
+  });
 });
