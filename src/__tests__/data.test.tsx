@@ -415,44 +415,75 @@ test('other items enter in a list that only reports other places', () => {
   expect(log).toEqual(['enter y']);
 });
 
-// The index starts again in every section.
-test('the first item of a SectionList stays when the visible ones move to other sections', () => {
-  let report = (..._items: string[]) => {};
-  const SectionList = ({ sections, renderItem, ...props }: any) => {
-    const tokens: any[] = sections.flatMap((section: any) =>
-      section.data.map((item: string, index: number) => ({
-        item,
-        index,
-        section,
-        isViewable: true,
-      }))
-    );
-    report = (...items) =>
-      props.onViewableItemsChanged({
-        viewableItems: tokens.filter(({ item }) => items.includes(item)),
-        changed: [],
-      });
-    return tokens.map(({ item, index, section }) => (
-      <React.Fragment key={item}>
-        {renderItem({ item, index, section })}
-      </React.Fragment>
-    ));
-  };
-  const ObservableSectionList = observe(SectionList as any) as any;
-  const log: string[] = [];
-  const ui = (...sections: string[][]) => (
-    <ObservableSectionList
-      sections={sections.map((data) => ({ data }))}
-      keyExtractor={String}
-      renderItem={({ item }: any) => <FirstItem id={item} log={log} />}
-    />
+let reportInSections = (..._items: string[]) => {};
+const SectionList = ({ sections, renderItem, ...props }: any) => {
+  const tokens: any[] = sections.flatMap((section: any) =>
+    section.data.map((item: string, index: number) => ({
+      item,
+      index,
+      section,
+      isViewable: true,
+    }))
   );
-  const screen = render(ui(['a', 'b']));
-  act(() => report('a', 'b'));
+  reportInSections = (...items) =>
+    props.onViewableItemsChanged({
+      viewableItems: tokens.filter(({ item }) => items.includes(item)),
+      changed: [],
+    });
+  return tokens.map(({ item, index, section }) => (
+    <React.Fragment key={item}>
+      {renderItem({ item, index, section })}
+    </React.Fragment>
+  ));
+};
+const ObservableSectionList = observe(SectionList as any) as any;
 
-  screen.update(ui(['x', 'a'], ['b']));
-  wait(1000);
-  expect(log).toEqual(['first a']);
+// The index starts again in every section.
+describe('the first item of a SectionList', () => {
+  const setupSections = (label: (item: string) => string = String) => {
+    const log: string[] = [];
+    const ui = (...sections: string[][]) => (
+      <ObservableSectionList
+        sections={sections.map((data) => ({ data }))}
+        keyExtractor={String}
+        renderItem={({ item }: any) => <FirstItem id={label(item)} log={log} />}
+      />
+    );
+    return { log, ui };
+  };
+
+  test('stays when the visible ones move to other sections', () => {
+    const { log, ui } = setupSections();
+    const screen = render(ui(['a', 'b']));
+    act(() => reportInSections('a', 'b'));
+
+    screen.update(ui(['x', 'a'], ['b']));
+    wait(1000);
+    expect(log).toEqual(['first a']);
+  });
+
+  test('is the same one in the next row if that has the same items', () => {
+    let row = 'a';
+    const { log, ui } = setupSections((item) => `${row}/${item}`);
+    const list = () => (
+      <ObservableList
+        recycle
+        name="list"
+        data={[row]}
+        renderItem={() => ui(['x', 'y'], ['z'])}
+      />
+    );
+    const screen = render(list());
+    showItems('list', 'a');
+    act(() => reportInSections('x', 'y', 'z'));
+    expect(log.splice(0)).toEqual(['first a/x']);
+
+    row = 'b';
+    screen.update(list());
+    showItems('list', 'b');
+    wait(500);
+    expect(log).toEqual(['not first a/x', 'first b/x']);
+  });
 });
 
 // Such as a carousel that has to measure itself first.

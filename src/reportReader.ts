@@ -217,6 +217,21 @@ export const createReportReader = (
       // than its `data`.
       if (!report.isAboutData || hasMovedItems) refreshCells();
     },
+    /**
+     * Has to be called when the list gets into another item. The last report was
+     * about the items in the previous one, so only those stay visible that are
+     * at the visible places again.
+     */
+    startOver: () => {
+      show(
+        report.indexes
+          // Other cells may still have an old index, or the one in a section.
+          .filter(showsData)
+          .map((index) => getCellAt(index)?.key)
+          .filter((key) => list.viewableKeys.includes(key))
+      );
+      isUpToDate = false;
+    },
     /** Has to be called when the list is unmounted or hidden. */
     stopWaiting: () => {
       clearTimers();

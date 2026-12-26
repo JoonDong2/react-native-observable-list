@@ -262,6 +262,7 @@ export function observe(List: React.ComponentType<any>): any {
       () => (parentItem ? addContent(parentItem, list) : undefined),
       [list, parentItem]
     );
+    useCommitEffect(() => reportReader.startOver(), [parentItem, reportReader]);
 
     // Context values are memoized so that a re-render of this wrapper does
     // not re-render every consumer (items, nested lists) through context.

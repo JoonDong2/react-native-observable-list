@@ -261,3 +261,118 @@ test('a nested list whose rows share their keys starts over in a recycled cell',
   showItems('list', 'b');
   expect(log).toEqual(['enter b/x', 'first b/x']);
 });
+
+describe.each([
+  ['FlashList', { recycle: true }],
+  ['FlatList', {}],
+])('a nested %s whose rows have some items in common', (_name, kind) => {
+  test('does not let them enter at places that are not visible', () => {
+    const log: string[] = [];
+    const itemsByRow: Record<string, string[]> = {
+      a: ['x', 'y', 'z'],
+      b: ['x', 'z', 'y'],
+    };
+    const renderItem = ({ item: row }: any) => (
+      <ObservableList
+        {...kind}
+        name="inner"
+        data={itemsByRow[row]}
+        renderItem={({ item }: any) => <Item id={`${row}/${item}`} log={log} />}
+      />
+    );
+    const screen = render(list(['a'], renderItem));
+    showItems('list', 'a');
+    showItems('inner', 'x', 'y');
+    screen.update(list(['b'], renderItem));
+    log.length = 0;
+
+    showItems('list', 'b');
+    expect(log.splice(0)).toEqual(['enter b/x']);
+    showItems('inner', 'x', 'z');
+    expect(log).toEqual(['enter b/z']);
+  });
+
+  test('has another first item if the next row has them in another order', () => {
+    const log: string[] = [];
+    const itemsByRow: Record<string, string[]> = {
+      a: ['x', 'y'],
+      b: ['y', 'x'],
+    };
+    const renderItem = ({ item: row }: any) => (
+      <ObservableList
+        {...kind}
+        name="inner"
+        data={itemsByRow[row]}
+        renderItem={({ item }: any) => (
+          <FirstItem id={`${row}/${item}`} log={log} />
+        )}
+      />
+    );
+    const screen = render(list(['a'], renderItem));
+    showItems('list', 'a');
+    showItems('inner', 'x', 'y');
+    screen.update(list(['b'], renderItem));
+    log.length = 0;
+
+    showItems('list', 'b');
+    expect(log).toEqual(['first b/y']);
+  });
+
+  test('lets items enter that it was still waiting for in the previous row', () => {
+    jest.useFakeTimers();
+    const log: string[] = [];
+    const ui = (row: string, ...items: string[]) =>
+      list([row], () => (
+        <ObservableList
+          {...kind}
+          name="inner"
+          data={items}
+          renderItem={({ item }: any) => (
+            <Item id={`${row}/${item}`} log={log} />
+          )}
+        />
+      ));
+    const screen = render(ui('a', 'x'));
+    showItems('list', 'a');
+    showItems('inner', 'x');
+    screen.update(ui('a', 'y'));
+    screen.update(ui('b', 'y'));
+    showItems('list', 'b');
+    log.length = 0;
+
+    act(() => {
+      jest.advanceTimersByTime(500);
+    });
+    jest.useRealTimers();
+    expect(log).toEqual(['enter b/y']);
+  });
+});
+
+// FlashList 2 does not render an item again that only moves.
+test('an item that is at another place in the next row does not enter', () => {
+  jest.useFakeTimers();
+  const log: string[] = [];
+  const renderItem = ({ item }: any) => <Item id={item} log={log} />;
+  const ui = (row: string, ...items: string[]) =>
+    list([row], () => (
+      <ObservableList
+        keepsMovedItems
+        name="inner"
+        data={items}
+        renderItem={renderItem}
+      />
+    ));
+  const screen = render(ui('a', 'x', 'y'));
+  showItems('list', 'a');
+  showItems('inner', 'x');
+  screen.update(ui('b', 'y', 'x'));
+  log.length = 0;
+
+  showItems('list', 'b');
+  expect(log).toEqual([]);
+  act(() => {
+    jest.advanceTimersByTime(500);
+  });
+  jest.useRealTimers();
+  expect(log).toEqual(['enter y']);
+});
