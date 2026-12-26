@@ -216,7 +216,7 @@ const ObservableCarousel = observe(ViewableCarousel);
 
 `FlatList`와 유사한 인터페이스를 제공하는 `FlashList`에도 사용할 수 있습니다.
 
-`FlashList`가 두 리스트의 셀을 재활용해도 됩니다. 재활용을 막으려고 `key`를 줄 필요가 없습니다. 다만 내부 리스트의 `renderItem`이 행의 index처럼 내부 리스트의 `data`에 없는 값을 사용하면, 모든 `FlashList`에서 그렇듯 그 값을 `extraData`로 전달하세요. 그러지 않으면 내부 리스트가 셀을 다시 렌더링하지 않습니다.
+`FlashList`가 두 리스트의 셀을 재활용해도 됩니다. 재활용을 막으려고 `key`를 줄 필요가 없습니다. 다만 내부 리스트의 `renderItem`이 행의 index처럼 내부 리스트의 `data`에 없는 값을 사용하면, 모든 `FlashList`에서 그렇듯 그 값을 `extraData`로 전달하세요. 그러지 않으면 내부 리스트가 셀을 다시 렌더링하지 않을 수 있습니다.
 
 ```js
 import { observe } from 'react-native-observable-list';
@@ -403,9 +403,12 @@ const Example1 = () => {
 
 `observe`는 리스트가 `onViewableItemsChanged`로 알려 주는 내용만 알 수 있습니다. 그런데 리스트가 `data`의 변경을 항상 예상한 대로 알려 주지는 않습니다.
 
-- `FlashList`는 보이는 아이템을 다른 아이템으로 교체했을 때처럼 보이는 인덱스가 그대로인 동안에는 아무것도 알리지 않습니다. `FlatList`는 보이는 아이템의 순서만 바뀌었을 때와, 비웠다가 같은 아이템으로 다시 채웠을 때 아무것도 알리지 않습니다. 리스트가 알리지 않으면 `observe`는 리스트가 마지막으로 알린 자리에 지금 어떤 아이템이 있는지 확인합니다. 그래서 새 아이템은 변경 직후가 아니라 조금 뒤에 진입합니다. 걸리는 시간은 200ms에 리스트의 `minimumViewTime`을 더한 값이며, `minimumViewTime`을 지정하지 않았으면 250ms로 계산합니다. 이때 사용자가 전달한 `onViewableItemsChanged`는 호출되지 않습니다.
-- `SectionList`도 보이는 아이템의 순서만 바뀌면 아무것도 알리지 않습니다. 이때 `useIsFirst`는 다음 알림이 올 때까지(보통 사용자가 스크롤할 때까지) 첫 번째 아이템이 바뀐 것을 알지 못합니다.
-- `FlatList`는 보이는 아이템 위에 아이템을 추가하면 보이는 아이템을 다시 측정하고, 측정이 끝날 때까지 그 아이템을 알림에서 뺍니다. 그래서 보이는 아이템이 이탈했다가 다시 진입합니다. `getItemLayout`을 사용하면 이런 일이 생기지 않습니다.
+- `FlashList`는 보이는 아이템을 다른 아이템으로 교체했을 때처럼 보이는 인덱스가 그대로인 동안에는 아무것도 알리지 않습니다. `FlatList`는 비웠다가 같은 아이템으로 다시 채웠을 때 아무것도 알리지 않습니다. `getItemLayout`을 사용하는 `FlatList`는 보이는 아이템의 순서만 바뀌었을 때도 아무것도 알리지 않습니다. 리스트가 알리지 않으면 `observe`는 리스트의 셀에 지금 어떤 아이템이 있는지 확인합니다. 컴포넌트가 `data`를 거르거나 정렬해서 리스트에 전달해도 이 방법이 동작합니다. 이때 사용자가 전달한 `onViewableItemsChanged`는 호출되지 않습니다.
+- `observe`는 리스트가 스스로 알릴 시간을 먼저 줍니다. 그래서 새 아이템은 변경 직후가 아니라 조금 뒤에 진입합니다. `viewabilityConfig` prop에 지정한 `minimumViewTime`의 두 배가 지나면 진입하며, `minimumViewTime`을 지정하지 않았으면 500ms가 걸립니다. `minimumViewTime`이 200ms보다 짧으면 200ms에 그 시간을 더한 만큼 걸립니다. 직접 만든 컴포넌트가 리스트의 `viewabilityConfig`를 스스로 정하면 `observe`는 그 값을 알 수 없습니다. 이때는 `observe`로 감싼 컴포넌트에도 같은 `viewabilityConfig`를 prop으로 전달하세요. 전달하지 않으면 아이템이 너무 일찍 진입할 수 있습니다.
+- `observe`는 `renderItem`이 받는 `index`로 셀을 찾습니다. 직접 만든 컴포넌트가 `onViewableItemsChanged`로 알리는 `index`와 다른 `index`를 `renderItem`에 전달하면, `observe`는 셀을 찾지 않고 다음 알림을 기다립니다. 컴포넌트가 Example2의 캐러셀처럼 지금 보여 주는 페이지를 알린다면, 알림의 `key`에 인덱스를 넣으세요. 그러면 `observe`는 그 페이지에 지금 어떤 아이템이 있는지 확인합니다.
+- `FlashList` 2는 다른 인덱스로 옮겨지기만 한 아이템에 대해서는 `renderItem`을 다시 호출하지 않습니다. `observe`는 `data` prop이 바뀌면 `FlashList` 2가 `renderItem`을 다시 호출하게 합니다. 아이템을 거르거나 정렬하는 컴포넌트에서는 새 `data` 배열을 받을 때마다 이 호출이 일어나므로, 아이템이 그대로인 동안에는 같은 배열을 전달하세요. 컴포넌트가 `sortBy` prop이나 자신의 state 같은 다른 값에 따라서도 아이템을 거르거나 정렬하면, 그 값을 `FlashList`에 `extraData`로 전달하세요. 전달하지 않으면 `observe`는 옮겨지기만 한 아이템을 다음 알림이 올 때 알아차립니다.
+- `FlatList`와 `SectionList`는 보이는 아이템 위에 아이템을 추가하거나 보이는 아이템의 순서를 바꾸면 자리가 바뀐 아이템을 다시 측정하고, 측정이 끝날 때까지 그 아이템을 알림에서 뺍니다. 그래서 보이는 아이템이 이탈했다가 다시 진입할 수 있습니다. `getItemLayout`을 사용하면 이런 일이 생기지 않습니다.
+- `getItemLayout`을 사용하는 `SectionList`는 보이는 아이템의 순서만 바뀌면 아무것도 알리지 않습니다. 이때 `useIsFirst`는 다음 알림이 올 때까지(보통 사용자가 스크롤할 때까지) 첫 번째 아이템이 바뀐 것을 알지 못합니다.
 - `keyExtractor`가 없는 `FlashList`는 보이는 아이템 위에 아이템을 추가하면 보이는 아이템을 다른 셀로 옮깁니다. 그래서 보이는 아이템이 이탈했다가 다시 진입합니다. `keyExtractor`를 사용하면 이런 일이 생기지 않습니다.
 
 ### `viewabilityConfigCallbackPairs`

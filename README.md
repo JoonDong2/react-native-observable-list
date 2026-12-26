@@ -216,7 +216,7 @@ const ObservableCarousel = observe(ViewableCarousel);
 
 It can also be used with `FlashList`, which offers a similar interface to `FlatList`.
 
-`FlashList` can recycle the cells of both lists. You do not need a `key` to prevent that. As in every `FlashList`, pass `extraData` if the inner `renderItem` uses something that is not in the inner `data`, such as the index of the row. Otherwise the inner list does not render its cells again.
+`FlashList` can recycle the cells of both lists. You do not need a `key` to prevent that. As in every `FlashList`, pass `extraData` if the inner `renderItem` uses something that is not in the inner `data`, such as the index of the row. Otherwise the inner list may not render its cells again.
 
 ```js
 import { observe } from 'react-native-observable-list';
@@ -403,9 +403,12 @@ A list inside `ListHeaderComponent`, `ListFooterComponent` or `ListEmptyComponen
 
 `observe` only knows what the list reports through `onViewableItemsChanged`, and lists do not always report a change of `data` the way you might expect.
 
-- `FlashList` reports nothing while the visible indexes stay the same, for example when you replace the visible items with others. `FlatList` reports nothing when the visible items only change their order, or when you empty it and fill it with the same items again. If the list stays silent, `observe` looks up which items are now at the places that the list reported last. New items therefore enter a moment after the change: 200 ms plus the `minimumViewTime` of the list, which counts as 250 ms if you do not set it. Your own `onViewableItemsChanged` is not called for this.
-- `SectionList` reports nothing either when the visible items only change their order. `useIsFirst` then does not notice the new first item until the next report, usually when the user scrolls.
-- `FlatList` measures the visible items again when you add items above them, and leaves them out of its reports until then. The visible items leave and enter again. This does not happen with `getItemLayout`.
+- `FlashList` reports nothing while the visible indexes stay the same, for example when you replace the visible items with others. `FlatList` reports nothing when you empty it and fill it with the same items again. With `getItemLayout`, it reports nothing either when the visible items only change their order. If the list stays silent, `observe` looks up in the cells which items the list shows now. This also works if your component filters or sorts the `data` before it passes the items to the list. Your own `onViewableItemsChanged` is not called for this.
+- The list gets the time to report by itself first, so new items enter a moment after such a change: after twice the `minimumViewTime` in the `viewabilityConfig` prop, or after 500 ms if you do not set it. If the `minimumViewTime` is shorter than 200 ms, they enter after 200 ms plus that time. `observe` does not know a `viewabilityConfig` that your own component sets for its list. Pass the same one to the observed component as a prop, or items may enter too early.
+- `observe` finds the cells by the `index` that `renderItem` receives. If your own component passes another `index` than the one in its reports, `observe` waits for the next report instead. If your component reports which page it shows, like the carousel in Example2, use the index as the `key` in its reports. `observe` then looks up which item is on that page now.
+- `FlashList` 2 does not call `renderItem` again for an item that only moves to another index. `observe` makes it do so when the `data` prop changes. For a component that filters or sorts, this happens with every new `data` array, so pass the same array while its items stay the same. If the component also filters or sorts by something else, such as a `sortBy` prop or its own state, pass that value to `FlashList` as `extraData`. Otherwise `observe` notices items that only moved with the next report.
+- `FlatList` and `SectionList` measure an item again when it moves, for example because you add items above it or change the order, and leave it out of their reports until then. Visible items can therefore leave and enter again. This does not happen with `getItemLayout`.
+- A `SectionList` with `getItemLayout` reports nothing when the visible items only change their order. `useIsFirst` then does not notice the new first item until the next report, usually when the user scrolls.
 - `FlashList` without a `keyExtractor` moves the visible items to other cells when you add items above them. The visible items leave and enter again. This does not happen with a `keyExtractor`.
 
 ### `viewabilityConfigCallbackPairs`
