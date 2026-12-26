@@ -426,6 +426,16 @@ test('a new page enters, although the previous one is still rendered', () => {
   expect(log).toEqual(['enter new', 'leave a']);
 });
 
+test('other items enter if they replace the reported ones before these were rendered', () => {
+  const { log, ui } = setup({ recycle: true });
+  const screen = render(ui(['a', 'b'], { rendered: [0, 0] }));
+  showItems('list', 'b');
+
+  screen.update(ui(['x', 'y']));
+  wait(500);
+  expect(log).toEqual(['enter y']);
+});
+
 let reportInSections = (..._items: string[]) => {};
 const SectionList = ({ sections, renderItem, ...props }: any) => {
   const tokens: any[] = sections.flatMap((section: any) =>

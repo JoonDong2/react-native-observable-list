@@ -107,7 +107,12 @@ export const createReportReader = (
 
     // This fails if a component gives `renderItem` another index than its list
     // has. In a SectionList the index starts again in every section.
-    if (!report.hasSections && isSameOrder(keys, report.keys)) {
+    if (
+      !report.hasSections &&
+      (isSameOrder(keys, report.keys) ||
+        // The `data` changed before the reported items were rendered.
+        (report.isAboutData && report.indexes.every(showsData)))
+    ) {
       report.isReadable = true;
       isRefreshed = false;
     }
