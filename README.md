@@ -330,6 +330,16 @@ const Item = ({ id }: any) => {
 
 The cleanup function of `useInViewPort` is for items that leave the viewport, not for unmounting. If a component unmounts while its item is visible, for example because you removed the item from `data`, the cleanup function usually does not run. It only runs if the list reports the change before React has finished unmounting, and it never runs later. To clean something up on unmount, use `useEffect`.
 
+### Recycled Cells
+
+`FlashList` gives the cell of an item that scrolled away to another item, sometimes before it reports that the first item left. The first item then leaves right before its cell changes, even if a `key` makes React mount the component again. When the cleanup function runs, the refs and effects of the component still belong to the first item.
+
+The cleanup function cannot use an object that the component has already released while rendering the next item. This happens with `expo-video` up to Expo SDK 54: `useVideoPlayer` releases the previous player as soon as its source changes, so `player.pause()` in the cleanup function throws an error. Give such a component a `key` per item. It is then mounted again for every item, and the cleanup function runs before the player is released.
+
+```js
+renderItem={({ item }) => <Player key={item.id} url={item.url} />}
+```
+
 ### Observable Lists Must Connect to the Root
 
 I will define the component wrapped with `observe` as `Observable List`.

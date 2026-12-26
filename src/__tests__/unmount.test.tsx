@@ -53,6 +53,37 @@ test('a component removed from a nested list is not called when its row returns'
   expect(log).toEqual([]);
 });
 
+test('a removed component is not called when its cell is recycled', () => {
+  const log: string[] = [];
+  const ui = (visibleItem: string, hasPlayers: boolean) => (
+    <ObservableList
+      recycle
+      name="outer"
+      data={[visibleItem]}
+      renderItem={() => (
+        <>
+          {hasPlayers ? <Item id="player" log={log} /> : null}
+          <ObservableList
+            name="inner"
+            data={['x']}
+            renderItem={() =>
+              hasPlayers ? <Item id="nested player" log={log} /> : null
+            }
+          />
+        </>
+      )}
+    />
+  );
+  const screen = render(ui('a', true));
+  showItems('inner', 'x');
+  showItems('outer', 'a');
+  screen.update(ui('a', false));
+  expect(log.splice(0).sort()).toEqual(['enter nested player', 'enter player']);
+
+  screen.update(ui('b', false));
+  expect(log).toEqual([]);
+});
+
 test('a remounted component that reuses its callback function stays tracked', () => {
   const log: string[] = [];
   const sharedCallback = () => {

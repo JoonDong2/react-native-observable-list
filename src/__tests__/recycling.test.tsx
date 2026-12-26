@@ -1,8 +1,8 @@
 // 셀이 다른 항목에 재활용될 때 이전 항목의 이탈이 사라지지 않는지 검증하는 테스트
-import React from 'react';
-import { Text } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { Text, View } from 'react-native';
 import { render } from '@testing-library/react-native';
-import { Observer } from '../index';
+import { Observer, useInViewPort } from '../index';
 import {
   FirstItem,
   Item,
@@ -72,4 +72,115 @@ test('visible items that move to other cells leave the old cell and enter the ne
   // and 'b' gets a cell of its own.
   screen.update(list(['new', 'a', 'b'], renderItem));
   expect(log).toEqual(['leave a', 'leave b', 'enter a', 'enter b']);
+});
+
+test('an item that two cells show leaves only the cell that was recycled', () => {
+  const log: string[] = [];
+  const renderItem = ({ item, index }: any) => (
+    <Item id={`${item} in cell ${index}`} log={log} />
+  );
+  const screen = render(list(['a', 'a'], renderItem));
+  showItems('list', 'a');
+  expect(log.splice(0)).toEqual(['enter a in cell 0', 'enter a in cell 1']);
+
+  screen.update(list(['b', 'a'], renderItem));
+  expect(log).toEqual(['leave a in cell 0']);
+});
+
+test.each([
+  ['stays mounted', () => undefined],
+  ['is remounted', (id: string) => id],
+])(
+  'an item leaves before its cell changes if the component %s',
+  (_name, getKey) => {
+    const log: string[] = [];
+    const Player = ({ id }: { id: string }) => {
+      const viewRef = useRef<View>(null);
+      useEffect(() => {
+        log.push(`create ${id}`);
+        return () => {
+          log.push(`release ${id}`);
+        };
+      }, [id]);
+      useInViewPort(
+        () => () => {
+          log.push(`leave ${id}, view of ${viewRef.current?.props.testID}`);
+        },
+        [id]
+      );
+      return <View key={id} ref={viewRef} testID={id} />;
+    };
+    const renderItem = ({ item }: any) => (
+      <Player key={getKey(item)} id={item} />
+    );
+    const screen = render(list(['a'], renderItem));
+    showItems('list', 'a');
+    expect(log.splice(0)).toEqual(['create a']);
+
+    screen.update(list(['b'], renderItem));
+    expect(log).toEqual(['leave a, view of a', 'release a', 'create b']);
+  }
+);
+
+test('after recycling, neither a deps change nor an unmount runs callbacks', () => {
+  const log: string[] = [];
+  const ui = (item: string, dep: string) =>
+    list([item], () => <Item id={item} dep={dep} log={log} />);
+  const screen = render(ui('a', '1'));
+  showItems('list', 'a');
+  screen.update(ui('b', '1'));
+  showItems('list', 'b');
+  expect(log.splice(0)).toEqual(['enter a:1', 'leave a:1', 'enter b:1']);
+
+  screen.update(ui('b', '2'));
+  screen.unmount();
+  expect(log).toEqual([]);
+});
+
+test.each([
+  ['with a key per row', (row: string) => row],
+  ['without a key', () => undefined],
+])('a nested list %s leaves with the row of its cell', (_name, getKey) => {
+  const log: string[] = [];
+  const renderItem = ({ item: row }: any) => (
+    <ObservableList
+      key={getKey(row)}
+      name="inner"
+      data={[`${row}/x`, `${row}/y`]}
+      renderItem={({ item }: any) => <Item id={item} log={log} />}
+    />
+  );
+  const screen = render(list(['a'], renderItem));
+  showItems('list', 'a');
+  showItems('inner', 'a/x', 'a/y');
+  expect(log.splice(0)).toEqual(['enter a/x', 'enter a/y']);
+
+  screen.update(list(['b'], renderItem));
+  expect(log).toEqual(['leave a/x', 'leave a/y']);
+});
+
+test('a nested list whose rows share their keys starts over in a recycled cell', () => {
+  const log: string[] = [];
+  const renderItem = ({ item: row }: any) => (
+    <ObservableList
+      name="inner"
+      data={['x', 'y']}
+      renderItem={({ item }: any) => (
+        <>
+          <Item id={`${row}/${item}`} log={log} />
+          <FirstItem id={`${row}/${item}`} log={log} />
+        </>
+      )}
+    />
+  );
+  const screen = render(list(['a'], renderItem));
+  showItems('list', 'a');
+  showItems('inner', 'x');
+  expect(log.splice(0)).toEqual(['enter a/x', 'first a/x']);
+
+  screen.update(list(['b'], renderItem));
+  expect(log.splice(0)).toEqual(['leave a/x', 'not first a/x']);
+
+  showItems('list', 'b');
+  expect(log).toEqual(['enter b/x', 'first b/x']);
 });

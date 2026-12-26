@@ -330,6 +330,16 @@ const Item = ({ id }: any) => {
 
 `useInViewPort`의 cleanup 함수는 아이템이 뷰포트를 벗어날 때를 위한 것이며, unmount를 위한 것이 아닙니다. 아이템이 보이는 동안 컴포넌트가 unmount되면(예: `data`에서 그 아이템을 지웠을 때) cleanup 함수는 보통 실행되지 않습니다. React가 unmount를 끝내기 전에 리스트가 변화를 알린 경우에만 실행되며, 그 뒤에는 실행되지 않습니다. unmount될 때 정리할 것이 있으면 `useEffect`를 사용하세요.
 
+### 재활용되는 셀
+
+`FlashList`는 스크롤되어 사라진 아이템의 셀을 다른 아이템에 넘겨주는데, 이전 아이템이 나갔다고 알리기 전에 넘겨주기도 합니다. 이때 이전 아이템은 셀이 바뀌기 직전에 이탈합니다. `key` 때문에 React가 컴포넌트를 다시 mount하는 경우에도 마찬가지입니다. cleanup 함수가 실행되는 시점에는 컴포넌트의 ref와 effect가 아직 이전 아이템의 것입니다.
+
+컴포넌트가 다음 아이템을 렌더링하면서 이미 해제한 객체는 cleanup 함수에서 사용할 수 없습니다. Expo SDK 54까지의 `expo-video`가 이런 경우입니다. `useVideoPlayer`가 source가 바뀌는 즉시 이전 player를 해제하므로, cleanup 함수에서 `player.pause()`를 호출하면 에러가 발생합니다. 이런 컴포넌트에는 아이템마다 `key`를 주세요. 그러면 아이템이 바뀔 때마다 컴포넌트가 다시 mount되고, player가 해제되기 전에 cleanup 함수가 실행됩니다.
+
+```js
+renderItem={({ item }) => <Player key={item.id} url={item.url} />}
+```
+
 ### Observable List는 루트까지 연결되어야 합니다
 
 `observe`로 감싼 컴포넌트를 `Observable List`라고 정의하겠습니다.

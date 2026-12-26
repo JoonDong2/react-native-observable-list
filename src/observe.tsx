@@ -45,29 +45,93 @@ const ListContext = createContext<
 // do not push a fresh context value into memoized subtrees.
 const ItemKeyContext = createContext<any>(undefined);
 
+/**
+ * A mounted cell. Lists such as FlashList recycle it: they give it another item
+ * instead of unmounting it.
+ */
+interface Cell {
+  parent: Cell | undefined;
+  recycleListeners: Set<() => void>;
+}
+
+const CellContext = createContext<Cell | undefined>(undefined);
+
+class CellProvider extends React.Component<{
+  itemKey: any;
+  children: React.ReactNode;
+}> {
+  static contextType = CellContext;
+
+  cell: Cell = {
+    parent: this.context as Cell | undefined,
+    recycleListeners: new Set(),
+  };
+
+  // The last moment at which refs and effects still belong to the previous
+  // item. Hooks have no equivalent.
+  getSnapshotBeforeUpdate(previousProps: { itemKey: any }) {
+    if (previousProps.itemKey !== this.props.itemKey) {
+      this.cell.recycleListeners.forEach((listener) => listener());
+    }
+    return null;
+  }
+
+  // React expects it next to getSnapshotBeforeUpdate.
+  componentDidUpdate() {}
+
+  render() {
+    return (
+      <CellContext.Provider value={this.cell}>
+        <ItemKeyContext.Provider value={this.props.itemKey}>
+          {this.props.children}
+        </ItemKeyContext.Provider>
+      </CellContext.Provider>
+    );
+  }
+}
+
+/** Calls the listener right before the cell, or one around it, is recycled. */
+const watchRecycling = (
+  cell: Cell | undefined,
+  listener: () => void
+): (() => void) => {
+  if (!cell) return () => {};
+  cell.recycleListeners.add(listener);
+  const unwatchParent = watchRecycling(cell.parent, listener);
+  return () => {
+    cell.recycleListeners.delete(listener);
+    unwatchParent();
+  };
+};
+
 const useRegistration = (
   register: Register | undefined,
   callback: Callback,
   deps: any[] | undefined
 ) => {
   const itemKey = useContext(ItemKeyContext);
+  const cell = useContext(CellContext);
   const finalDeps = Array.isArray(deps) ? deps : EMPTY_DEPS;
-  const currentRef = useRef<{ itemKey: any; registration: Registration }>();
+  const registration = useRef(createRegistration(callback)).current;
 
   useEffect(() => {
     if (!register) return; // If it is not in an item of an observable list.
-    let current = currentRef.current;
-    if (current && current.itemKey === itemKey) {
-      // deps changed: swap the callback in place, so that deps changes never
-      // affect when callbacks run.
-      current.registration.callback = callback;
-    } else {
-      // The cell was recycled: the item that it showed before is gone.
-      if (current) leave(current.registration);
-      current = { itemKey, registration: createRegistration(callback) };
-      currentRef.current = current;
-    }
-    return register(itemKey, current.registration);
+    // Swapped in place, so that deps changes never affect when callbacks run.
+    registration.callback = callback;
+    const unregister = register(itemKey, registration);
+
+    let isRecycled = false;
+    const unwatch = watchRecycling(cell, () => {
+      isRecycled = true;
+      leave(registration);
+    });
+
+    return () => {
+      unwatch();
+      unregister();
+      // An event may have made the previous item enter again in the meantime.
+      if (isRecycled) leave(registration);
+    };
     // The callback depends on deps.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [itemKey, register, ...finalDeps]);
@@ -356,9 +420,9 @@ export function observe(List: React.ComponentType<any>): any {
 
               return (
                 <ListContext.Provider value={listValue}>
-                  <ItemKeyContext.Provider value={itemKey}>
+                  <CellProvider itemKey={itemKey}>
                     {renderItem(itemProps)}
-                  </ItemKeyContext.Provider>
+                  </CellProvider>
                 </ListContext.Provider>
               );
             },
