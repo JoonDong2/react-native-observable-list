@@ -3,7 +3,6 @@ import {
   createList,
   enter,
   leave,
-  recycle,
   register,
   sync,
   type MountedItem,
@@ -165,10 +164,10 @@ describe('when a hook registers again', () => {
     expect(log).toEqual(['leave a']);
   });
 
-  test('it leaves the old item and enters the new one if its cell was recycled', () => {
+  test('it leaves the old item and enters the new one if its cell changed', () => {
     const consoleError = jest.spyOn(console, 'error').mockImplementation();
     const log: string[] = [];
-    const { list, item, registration, hide } = setup(() => {
+    const { list, registration, hide } = setup(() => {
       log.push('enter a');
       return () => {
         log.push('leave a');
@@ -176,8 +175,9 @@ describe('when a hook registers again', () => {
       };
     });
     hide();
-    recycle(item);
-    list.viewableKeys = ['b'];
+    // Another cell shows 'a' now. React does not call `getSnapshotBeforeUpdate`
+    // in a hidden `Activity`, so nothing told this cell.
+    list.viewableKeys = ['b', 'a'];
     sync(list);
     expect(log.splice(0)).toEqual(['enter a']);
 

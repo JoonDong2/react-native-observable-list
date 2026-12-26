@@ -15,6 +15,24 @@ const setup = () => {
   return { log, ui };
 };
 
+test('the deprecated `$$enabled` counts as long as `observeEnabled` is not set', () => {
+  const log: string[] = [];
+  const ui = (props: object) => (
+    <ObservableList
+      name="list"
+      data={['a']}
+      renderItem={({ item }: any) => <Item id={item} log={log} />}
+      {...props}
+    />
+  );
+  const screen = render(ui({ $$enabled: false }));
+  showItems('list', 'a');
+  expect(log).toEqual([]);
+
+  screen.update(ui({ $$enabled: false, observeEnabled: true }));
+  expect(log).toEqual(['enter a']);
+});
+
 test('unmounting a disabled list runs no callbacks', () => {
   const { log, ui } = setup();
   const screen = render(ui(true));

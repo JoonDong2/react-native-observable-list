@@ -92,7 +92,7 @@ describe('when other items take the place of the visible ones', () => {
 
     wait(300);
     showItems('list', 'a');
-    wait(1000);
+    expect(jest.getTimerCount()).toBe(0);
     expect(log).toEqual([]);
   });
 
@@ -128,8 +128,52 @@ describe('when other items take the place of the visible ones', () => {
     expect(log).toEqual(['enter y']);
   });
 
-  test('visible places that no longer exist are left out', () => {
+  test('an item that moves away in the meantime does not enter', () => {
     const { log, ui } = setup({ recycle: true });
+    const screen = render(ui(['a', 'b', 'c']));
+    showItems('list', 'a');
+    screen.update(ui(['x', 'b', 'c']));
+    wait(300);
+    screen.update(ui(['y', 'b', 'x']));
+    log.length = 0;
+
+    wait(150);
+    expect(log).toEqual([]);
+    wait(450);
+    expect(log).toEqual(['enter y']);
+  });
+
+  // The list cannot start its own `minimumViewTime` before it gets the events of
+  // the time in which JavaScript was busy.
+  test('they do not enter if the list reports others late after a busy time', async () => {
+    jest.useRealTimers();
+    const { log, ui } = setup({ recycle: true });
+    const screen = render(ui(['a', 'b']));
+    showItems('list', 'a');
+    screen.update(ui(['x', 'a', 'b']));
+    log.length = 0;
+
+    const reported = new Promise<void>((resolve) => {
+      const handleLayout = () => {
+        setTimeout(() => {
+          showItems('list', 'a');
+          resolve();
+        }, 250);
+      };
+      setTimeout(handleLayout, 50);
+    });
+    const start = Date.now();
+    while (Date.now() < start + 500) {
+      // Busy.
+    }
+    await reported;
+    expect(log).toEqual([]);
+  });
+
+  test('visible places that no longer exist are left out', () => {
+    // It fails without an item, as most of them do.
+    const keyExtractor = (item: string) => item.toLowerCase();
+    const { log, ui } = setup({ recycle: true, keyExtractor });
     const screen = render(ui(['a', 'b', 'c']));
     showItems('list', 'b', 'c');
     screen.update(ui(['a', 'x']));
@@ -217,6 +261,19 @@ describe.each([
     wait(1000);
     expect(log).toEqual(['enter x']);
   });
+});
+
+// For example with `maintainVisibleContentPosition`. FlatList reports nothing
+// then, because it still shows the same items.
+test('items above the visible ones of a FlatList do not enter', () => {
+  const { log, ui } = setup();
+  const screen = render(ui(['a', 'b']));
+  showItems('list', 'a');
+  log.length = 0;
+
+  screen.update(ui(['x', 'a', 'b']));
+  wait(1000);
+  expect(log).toEqual([]);
 });
 
 test('a list that shows other items than its `data` is not read again', () => {

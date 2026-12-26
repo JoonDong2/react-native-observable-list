@@ -2,13 +2,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import { act, render } from '@testing-library/react-native';
-import { Observer, useInViewPort } from '../index';
+import { Observer, useInViewPort, useIsFirst } from '../index';
 import {
   FirstItem,
   Item,
   ObservableList,
   showItems,
 } from '../__fixtures__/FakeList';
+import { useItemRef } from '../observe';
 
 const list = (data: string[], renderItem: (info: any) => React.ReactNode) => (
   <ObservableList recycle name="list" data={data} renderItem={renderItem} />
@@ -87,12 +88,14 @@ test('an item that two cells show leaves only the cell that was recycled', () =>
   expect(log).toEqual(['leave a in cell 0']);
 });
 
-test.each([
-  ['stays mounted', () => undefined],
-  ['is remounted', (id: string) => id],
-])(
-  'an item leaves before its cell changes if the component %s',
-  (_name, getKey) => {
+describe.each([
+  ['useInViewPort', useInViewPort],
+  ['useIsFirst', useIsFirst],
+])('the cleanup function of %s', (_hook, useHook) => {
+  test.each([
+    ['stays mounted', () => undefined],
+    ['is remounted', (id: string) => id],
+  ])('runs before the cell changes if the component %s', (_name, getKey) => {
     const log: string[] = [];
     const Player = ({ id }: { id: string }) => {
       const viewRef = useRef<View>(null);
@@ -102,7 +105,7 @@ test.each([
           log.push(`release ${id}`);
         };
       }, [id]);
-      useInViewPort(
+      useHook(
         () => () => {
           log.push(`leave ${id}, view of ${viewRef.current?.props.testID}`);
         },
@@ -119,8 +122,25 @@ test.each([
 
     screen.update(list(['b'], renderItem));
     expect(log).toEqual(['leave a, view of a', 'release a', 'create b']);
-  }
-);
+  });
+});
+
+// In a hidden `Activity`, which this version of React does not have, an item
+// leaves only after the next one has rendered.
+test('the ref for the callbacks of an item is not used for the next item', () => {
+  const refs: Array<{ current: string }> = [];
+  const Cell = ({ id }: { id: string }) => {
+    refs.push(useItemRef(`callback of ${id}`));
+    return null;
+  };
+  const renderItem = ({ item }: any) => <Cell id={item} />;
+  const screen = render(list(['a'], renderItem));
+  screen.update(list(['b'], renderItem));
+  expect(refs.map(({ current }) => current)).toEqual([
+    'callback of a',
+    'callback of b',
+  ]);
+});
 
 test('an error in the leave callback of a recycled cell does not unmount the list', () => {
   const consoleError = jest.spyOn(console, 'error').mockImplementation();
@@ -170,16 +190,21 @@ test.each([
       key={getKey(row)}
       name="inner"
       data={[`${row}/x`, `${row}/y`]}
-      renderItem={({ item }: any) => <Item id={item} log={log} />}
+      renderItem={({ item }: any) => (
+        <>
+          <Item id={item} log={log} />
+          <FirstItem id={item} log={log} />
+        </>
+      )}
     />
   );
   const screen = render(list(['a'], renderItem));
   showItems('list', 'a');
   showItems('inner', 'a/x', 'a/y');
-  expect(log.splice(0)).toEqual(['enter a/x', 'enter a/y']);
+  expect(log.splice(0)).toEqual(['enter a/x', 'enter a/y', 'first a/x']);
 
   screen.update(list(['b'], renderItem));
-  expect(log).toEqual(['leave a/x', 'leave a/y']);
+  expect(log).toEqual(['leave a/x', 'not first a/x', 'leave a/y']);
 });
 
 test('a hook that mounts late in a nested cell belongs to the current row', () => {
