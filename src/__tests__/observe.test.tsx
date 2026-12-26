@@ -133,6 +133,23 @@ test('items that enter run before items that leave in the same event', () => {
   expect(log).toEqual(['run:a:0', 'run:b:0', 'clean:a:0']);
 });
 
+test('an item that the list reports as not viewable does not enter', () => {
+  const log: string[] = [];
+  render(
+    <ObservableList
+      data={['a', 'b']}
+      renderItem={({ item }: any) => (
+        <InViewPortItem id={item} dep={0} log={log} />
+      )}
+    />
+  );
+  const { viewableItems, changed } = viewable('a', 'b');
+  viewableItems[0]!.isViewable = false;
+
+  act(() => listProps.onViewableItemsChanged({ viewableItems, changed }));
+  expect(log).toEqual(['run:b:0']);
+});
+
 describe('observeEnabled', () => {
   const ui = (log: string[], data: string[], enabled: boolean, dep = 0) => (
     <ObservableList
