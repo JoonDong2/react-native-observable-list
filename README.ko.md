@@ -216,7 +216,7 @@ const ObservableCarousel = observe(ViewableCarousel);
 
 `FlatList`와 유사한 인터페이스를 제공하는 `FlashList`에도 사용할 수 있습니다.
 
-이 경우 재활용(recycling)을 방지하기 위해 내부 리스트에 `key`를 사용해야 합니다.
+`FlashList`가 두 리스트의 셀을 재활용해도 됩니다. 재활용을 막으려고 `key`를 줄 필요가 없습니다. 다만 내부 리스트의 `renderItem`이 행의 index처럼 내부 리스트의 `data`에 없는 값을 사용하면, 모든 `FlashList`에서 그렇듯 그 값을 `extraData`로 전달하세요. 그러지 않으면 내부 리스트가 셀을 다시 렌더링하지 않습니다.
 
 ```js
 import { observe } from 'react-native-observable-list';
@@ -231,7 +231,7 @@ const Example3 = () => {
       renderItem={({ index: outerIndex }) => {
         return (
           <ObservableFlatList
-            key={`inner-list-${outerIndex}`} // 재활용 금지 !!
+            extraData={outerIndex} // `renderItem`이 사용하는 경우
             // ...
           />
         );
@@ -292,9 +292,11 @@ const Example4 = () => {
 
 ## [key](./src/utils.ts)
 
+여기서 말하는 `key`는 리스트의 아이템을 구분하는 값입니다. React의 `key` prop이 아니며, 이 라이브러리를 사용하는 데 React의 `key` prop은 필요하지 않습니다.
+
 `keyExtractor`가 제공되면 그 반환값이 가시성 상태를 저장하는 `key`로 사용됩니다. `FlatList`와 동일하게 `(item, index)` 형태로 호출됩니다.
 
-`keyExtractor`가 없으면 FlatList의 기본 key 추출과 동일한 규칙으로 key를 추출합니다. `item.key`가 있으면 그 값, 없으면 `item.id`, 둘 다 없으면 `String(index)`가 사용됩니다.
+`keyExtractor`가 없으면 FlatList의 기본 key 추출과 동일한 규칙으로 key를 추출합니다. `item.key`가 있으면 그 값, 없으면 `item.id`, 둘 다 없으면 `String(index)`가 사용됩니다. index로 구분되는 아이템의 자리에 나중에 다른 아이템이 들어오면, `observe`는 두 아이템을 같은 아이템으로 봅니다. `data`가 바뀔 수 있는 리스트라면 아이템에 `id`를 넣거나 `keyExtractor`를 사용하세요.
 
 key가 같은 아이템은 하나의 아이템으로 추적되므로, key는 리스트 전체에서 겹치지 않아야 합니다. `SectionList`에서는 서로 다른 섹션의 아이템끼리도 key가 겹치면 안 됩니다.
 
@@ -332,12 +334,28 @@ const Item = ({ id }: any) => {
 
 ### 재활용되는 셀
 
-`FlashList`는 스크롤되어 사라진 아이템의 셀을 다른 아이템에 넘겨주는데, 이전 아이템이 나갔다고 알리기 전에 넘겨주기도 합니다. 이때 이전 아이템은 셀이 바뀌기 직전에 이탈합니다. `key` 때문에 React가 컴포넌트를 다시 mount하는 경우에도 마찬가지입니다. cleanup 함수가 실행되는 시점에는 컴포넌트의 ref와 effect가 아직 이전 아이템의 것입니다.
+`FlashList`는 스크롤되어 사라진 아이템의 셀을 다른 아이템에 넘겨주는데, 이전 아이템이 나갔다고 알리기 전에 넘겨주기도 합니다. 이때 이전 아이템은 셀이 바뀌기 직전에 이탈하므로, 재활용을 막으려고 `key`를 줄 필요가 없습니다. cleanup 함수가 실행되는 시점에는 컴포넌트의 ref와 effect가 아직 이전 아이템의 것입니다. 이 시점에 cleanup 함수가 에러를 던지면 그 에러는 `console.error`로 기록됩니다. 그대로 두면 React가 리스트를 unmount하기 때문입니다.
 
-컴포넌트가 다음 아이템을 렌더링하면서 이미 해제한 객체는 cleanup 함수에서 사용할 수 없습니다. Expo SDK 54까지의 `expo-video`가 이런 경우입니다. `useVideoPlayer`가 source가 바뀌는 즉시 이전 player를 해제하므로, cleanup 함수에서 `player.pause()`를 호출하면 에러가 발생합니다. 이런 컴포넌트에는 아이템마다 `key`를 주세요. 그러면 아이템이 바뀔 때마다 컴포넌트가 다시 mount되고, player가 해제되기 전에 cleanup 함수가 실행됩니다.
+컴포넌트가 다음 아이템을 렌더링하면서 이미 해제한 객체는 cleanup 함수에서 사용할 수 없습니다. Expo SDK 54까지의 `expo-video`가 이런 경우입니다. `useVideoPlayer`가 source가 바뀌는 즉시 이전 player를 해제하므로, cleanup 함수에서 `player.pause()`를 호출하면 에러가 발생합니다. 대신 셀마다 player를 하나만 두고, 현재 아이템의 source를 그 player에 넣으세요.
 
 ```js
-renderItem={({ item }) => <Player key={item.id} url={item.url} />}
+const Player = ({ url }) => {
+  const player = useVideoPlayer(null);
+
+  // effect는 선언한 순서대로 실행되므로 `useInViewPort`보다 먼저 선언합니다.
+  useEffect(() => {
+    player.replace(url);
+  }, [player, url]);
+
+  useInViewPort(() => {
+    player.play();
+    return () => {
+      player.pause();
+    };
+  }, [player]);
+
+  return <VideoView player={player} style={{ height: 300 }} />;
+};
 ```
 
 ### Observable List는 루트까지 연결되어야 합니다
@@ -385,10 +403,10 @@ const Example1 = () => {
 
 `observe`는 리스트가 `onViewableItemsChanged`로 알려 주는 내용만 알 수 있습니다. 그런데 리스트가 `data`의 변경을 항상 예상한 대로 알려 주지는 않습니다.
 
-- `FlatList`는 `data`가 비워질 때 아무것도 알리지 않으므로, 이전 아이템이 계속 보이는 것으로 간주됩니다. 리스트를 다시 채웠을 때 그 아이템이 뷰포트 아래에 놓이면, 진입했다가 이탈합니다. 이를 피하려면 리스트를 비울 때 리스트에 새 `key`를 주세요.
+- `FlashList`는 보이는 아이템을 다른 아이템으로 교체했을 때처럼 보이는 인덱스가 그대로인 동안에는 아무것도 알리지 않습니다. `FlatList`는 보이는 아이템의 순서만 바뀌었을 때와, 비웠다가 같은 아이템으로 다시 채웠을 때 아무것도 알리지 않습니다. 리스트가 알리지 않으면 `observe`는 리스트가 마지막으로 알린 자리에 지금 어떤 아이템이 있는지 확인합니다. 그래서 새 아이템은 변경 직후가 아니라 조금 뒤에 진입합니다. 걸리는 시간은 200ms에 리스트의 `minimumViewTime`을 더한 값이며, `minimumViewTime`을 지정하지 않았으면 250ms로 계산합니다. 이때 사용자가 전달한 `onViewableItemsChanged`는 호출되지 않습니다.
+- `SectionList`도 보이는 아이템의 순서만 바뀌면 아무것도 알리지 않습니다. 이때 `useIsFirst`는 다음 알림이 올 때까지(보통 사용자가 스크롤할 때까지) 첫 번째 아이템이 바뀐 것을 알지 못합니다.
 - `FlatList`는 보이는 아이템 위에 아이템을 추가하면 보이는 아이템을 다시 측정하고, 측정이 끝날 때까지 그 아이템을 알림에서 뺍니다. 그래서 보이는 아이템이 이탈했다가 다시 진입합니다. `getItemLayout`을 사용하면 이런 일이 생기지 않습니다.
 - `keyExtractor`가 없는 `FlashList`는 보이는 아이템 위에 아이템을 추가하면 보이는 아이템을 다른 셀로 옮깁니다. 그래서 보이는 아이템이 이탈했다가 다시 진입합니다. `keyExtractor`를 사용하면 이런 일이 생기지 않습니다.
-- `FlashList`는 보이는 인덱스가 그대로인 동안에는 아무것도 알리지 않습니다. 보이는 아이템을 다른 아이템으로 교체하면 이전 아이템은 이탈하지만, 새 아이템은 다음 알림이 올 때까지(보통 사용자가 스크롤할 때까지) 진입하지 않습니다. 이를 피하려면 리스트의 ref로 `recomputeViewableItems()`를 호출하거나(FlashList 2), 리스트에 새 `key`를 주세요.
 
 ### `viewabilityConfigCallbackPairs`
 

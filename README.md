@@ -216,7 +216,7 @@ const ObservableCarousel = observe(ViewableCarousel);
 
 It can also be used with `FlashList`, which offers a similar interface to `FlatList`.
 
-In this case, you have to use a `key` in the internal list to prevent recycling.
+`FlashList` can recycle the cells of both lists. You do not need a `key` to prevent that. As in every `FlashList`, pass `extraData` if the inner `renderItem` uses something that is not in the inner `data`, such as the index of the row. Otherwise the inner list does not render its cells again.
 
 ```js
 import { observe } from 'react-native-observable-list';
@@ -231,7 +231,7 @@ const Example3 = () => {
       renderItem={({ index: outerIndex }) => {
         return (
           <ObservableFlatList
-            key={`inner-list-${outerIndex}`} // do not recycle !!
+            extraData={outerIndex} // if `renderItem` uses it
             // ...
           />
         );
@@ -292,9 +292,11 @@ const Example4 = () => {
 
 ## [key](./src/utils.ts)
 
+This `key` identifies an item of the list. It is not the `key` prop of React, which this library does not need.
+
 If a `keyExtractor` is provided, its return value is used as the `key` to store visibility status. It is called with `(item, index)`, the same contract as `FlatList`.
 
-Without a `keyExtractor`, keys are extracted with the same rules as FlatList's default key extractor: `item.key` if present, then `item.id`, then `String(index)`.
+Without a `keyExtractor`, keys are extracted with the same rules as FlatList's default key extractor: `item.key` if present, then `item.id`, then `String(index)`. An item that is identified by its index is the same item for `observe` as any other one that takes its place later. If your `data` can change, give the items an `id` or use a `keyExtractor`.
 
 Keys must be unique within the whole list, because items with the same key are tracked as one item. In a `SectionList`, this includes items of different sections.
 
@@ -332,12 +334,28 @@ The cleanup function of `useInViewPort` is for items that leave the viewport, no
 
 ### Recycled Cells
 
-`FlashList` gives the cell of an item that scrolled away to another item, sometimes before it reports that the first item left. The first item then leaves right before its cell changes, even if a `key` makes React mount the component again. When the cleanup function runs, the refs and effects of the component still belong to the first item.
+`FlashList` gives the cell of an item that scrolled away to another item, sometimes before it reports that the first item left. The first item then leaves right before its cell changes, so you do not need a `key` to prevent recycling. When the cleanup function runs, the refs and effects of the component still belong to the first item. If it throws an error at this moment, the error is logged with `console.error`, because React would unmount the list otherwise.
 
-The cleanup function cannot use an object that the component has already released while rendering the next item. This happens with `expo-video` up to Expo SDK 54: `useVideoPlayer` releases the previous player as soon as its source changes, so `player.pause()` in the cleanup function throws an error. Give such a component a `key` per item. It is then mounted again for every item, and the cleanup function runs before the player is released.
+The cleanup function cannot use an object that the component has already released while rendering the next item. This happens with `expo-video` up to Expo SDK 54: `useVideoPlayer` releases the previous player as soon as its source changes, so `player.pause()` in the cleanup function throws an error. Keep one player per cell instead, and give it the source of the current item.
 
 ```js
-renderItem={({ item }) => <Player key={item.id} url={item.url} />}
+const Player = ({ url }) => {
+  const player = useVideoPlayer(null);
+
+  // Before `useInViewPort`, because effects run in this order.
+  useEffect(() => {
+    player.replace(url);
+  }, [player, url]);
+
+  useInViewPort(() => {
+    player.play();
+    return () => {
+      player.pause();
+    };
+  }, [player]);
+
+  return <VideoView player={player} style={{ height: 300 }} />;
+};
 ```
 
 ### Observable Lists Must Connect to the Root
@@ -385,10 +403,10 @@ A list inside `ListHeaderComponent`, `ListFooterComponent` or `ListEmptyComponen
 
 `observe` only knows what the list reports through `onViewableItemsChanged`, and lists do not always report a change of `data` the way you might expect.
 
-- `FlatList` reports nothing when `data` becomes empty, so the previous items still count as visible. If you fill the list again and one of them ends up below the viewport, it enters and then leaves. To avoid this, give the list a new `key` when you clear it.
+- `FlashList` reports nothing while the visible indexes stay the same, for example when you replace the visible items with others. `FlatList` reports nothing when the visible items only change their order, or when you empty it and fill it with the same items again. If the list stays silent, `observe` looks up which items are now at the places that the list reported last. New items therefore enter a moment after the change: 200 ms plus the `minimumViewTime` of the list, which counts as 250 ms if you do not set it. Your own `onViewableItemsChanged` is not called for this.
+- `SectionList` reports nothing either when the visible items only change their order. `useIsFirst` then does not notice the new first item until the next report, usually when the user scrolls.
 - `FlatList` measures the visible items again when you add items above them, and leaves them out of its reports until then. The visible items leave and enter again. This does not happen with `getItemLayout`.
 - `FlashList` without a `keyExtractor` moves the visible items to other cells when you add items above them. The visible items leave and enter again. This does not happen with a `keyExtractor`.
-- `FlashList` reports nothing while the visible indexes stay the same. If you replace the visible items with others, the old ones leave, but the new ones do not enter until the next report, usually when the user scrolls. To avoid this, call `recomputeViewableItems()` on the ref of the list (FlashList 2) or give the list a new `key`.
 
 ### `viewabilityConfigCallbackPairs`
 
