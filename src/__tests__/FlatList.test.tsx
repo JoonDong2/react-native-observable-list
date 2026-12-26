@@ -146,6 +146,22 @@ test('the list keeps the cells of its items with the `keyExtractor`', () => {
   expect(mounted).toEqual(['a', 'b', 'new']);
 });
 
+test('the first item changes when the visible items change their order', () => {
+  const log: string[] = [];
+  const ui = (...ids: string[]) =>
+    list('list', {
+      data: toItems(...ids),
+      renderItem: ({ item }) => <FirstItem id={item.id} log={log} />,
+    });
+  render(ui('a', 'b', 'c'));
+  scrollTo('list', 0);
+  expect(log.splice(0)).toEqual(['first a']);
+
+  screen.update(ui('b', 'a', 'c'));
+  jest.advanceTimersByTime(1000);
+  expect(log).toEqual(['not first a', 'first b']);
+});
+
 describe.each([
   [
     'FlatList',

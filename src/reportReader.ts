@@ -22,11 +22,15 @@ interface ListProps {
 const isSameOrder = (a: any[], b: any[]) =>
   a.length === b.length && a.every((value, index) => value === b[index]);
 
+const isSameSet = (a: any[], b: any[]) =>
+  a.length === b.length && a.every((value) => b.includes(value));
+
 /**
  * Lists do not report every change of their items:
  * - FlashList only compares the visible indexes. It says nothing when other
  *   items take these places.
- * - FlatList says nothing when it becomes empty, nor when the same items return
+ * - FlatList only compares which items are visible. It says nothing when they
+ *   change their order, when it becomes empty, nor when the same items return
  *   afterwards.
  *
  * So the last report is read again when the items change. The list gets the
@@ -58,10 +62,15 @@ export const createReportReader = (list: MountedList, props: ListProps) => {
     const { data, sections, keyExtractor } = props;
     if (!report.isAboutData) return report.keys;
     if (!(sections ?? data)?.length) return [];
-    if (!report.isFromFlashList) return report.keys;
-    return report.indexes
+    if (sections) return report.keys;
+
+    const keys = report.indexes
       .filter((index) => index < data.length)
       .map((index) => keyExtractor(data[index], index));
+    // FlatList reports other items by itself.
+    return report.isFromFlashList || isSameSet(keys, report.keys)
+      ? keys
+      : report.keys;
   };
 
   /** Has to be called after every render. */
