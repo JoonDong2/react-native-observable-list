@@ -1,4 +1,3 @@
-import { useCallback } from 'react';
 import { useInViewPort } from '../../src/observe';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -8,15 +7,13 @@ interface Props {
 }
 
 const TrackableItem = ({ label, width }: Props) => {
-  useInViewPort(
-    useCallback(() => {
-      console.log(`id: ${label} is visible`);
+  useInViewPort(() => {
+    console.log(`id: ${label} is visible`);
 
-      return () => {
-        console.log(`id: ${label} was hidden`);
-      };
-    }, [label])
-  );
+    return () => {
+      console.log(`id: ${label} was hidden`);
+    };
+  }, [label]);
   return (
     <View style={[styles.container, { width }]}>
       <Text style={styles.text}>{label}</Text>
