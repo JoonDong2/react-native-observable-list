@@ -52,7 +52,8 @@ export const createReportReader = (
   let report = {
     keys: [] as any[],
     indexes: [] as number[],
-    isFromFlashList: false,
+    /** Whether the list is silent as long as the same places are visible. */
+    isAboutPlaces: false,
     hasSections: false,
     /** Whether the `data` had its items at the same places. */
     isAboutData: true,
@@ -93,9 +94,9 @@ export const createReportReader = (
 
     const keys = report.keys
       .map((reportedKey, place) => {
-        // A list other than FlashList is silent as long as the same items are
-        // visible, wherever they are. Only an item without a cell is gone.
-        const cell = report.isFromFlashList
+        // FlatList is silent as long as the same items are visible, wherever
+        // they are. Only an item without a cell is gone.
+        const cell = report.isAboutPlaces
           ? undefined
           : [...cells].find(({ key }) => key === reportedKey);
         return cell ?? getCellAt(report.indexes[place]!);
@@ -140,7 +141,7 @@ export const createReportReader = (
    */
   const refreshCells = () => {
     // Once is enough. A component can give `renderItem` other indexes.
-    if (!report.isFromFlashList || isRefreshed) return;
+    if (!report.isAboutPlaces || isRefreshed) return;
     isRefreshed = true;
     renderCellsAgain();
   };
@@ -150,13 +151,20 @@ export const createReportReader = (
     const viewableItems = info.viewableItems.filter(
       ({ isViewable }) => isViewable
     );
+    // ViewToken.index is set for viewable items.
+    const keys = viewableItems.map(({ item, index }) =>
+      keyExtractor(item, index as number)
+    );
     report = {
-      // ViewToken.index is set for viewable items.
-      keys: viewableItems.map(({ item, index }) =>
-        keyExtractor(item, index as number)
-      ),
+      keys,
       indexes: viewableItems.map(({ index }) => index as number),
-      isFromFlashList: viewableItems.some((token) => 'timestamp' in token),
+      isAboutPlaces: viewableItems.some(
+        (token, place) =>
+          // Only FlashList adds it.
+          'timestamp' in token ||
+          // As in the carousel of the README. The key is not that of the item.
+          (token.key === String(token.index) && token.key !== keys[place])
+      ),
       hasSections: viewableItems.some(({ section }) => section),
       isAboutData: viewableItems.every(
         ({ item, index }) => item === data?.[index as number]

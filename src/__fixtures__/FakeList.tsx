@@ -18,7 +18,8 @@ const CellThatKeepsMovedItem = React.memo(
 // `rendersNewDataOnly` the cells ignore every other change, as in FlashList 1.
 // `measured` adds the hidden copy of an item that a horizontal FlashList
 // measures. `rendered` are the first and the last place that have a cell, if that
-// is not every place.
+// is not every place. With `reportsPlaces` the `key` in a report is the index, as
+// in the carousel of the README.
 export function FakeList(props: any) {
   propsByListName.set(props.name, props);
   const data = props.data ?? [];
@@ -73,13 +74,18 @@ export function ObservableList(props: any) {
 // Reports the visible items of a list outside `act`, as a timer or a native
 // event does.
 export const emitViewable = (listName: string, ...items: string[]) => {
-  const { data, onViewableItemsChanged, recycle, keepsMovedItems } =
-    propsByListName.get(listName);
+  const {
+    data,
+    onViewableItemsChanged,
+    recycle,
+    keepsMovedItems,
+    reportsPlaces,
+  } = propsByListName.get(listName);
   onViewableItemsChanged({
     viewableItems: items.map((item) => ({
       item,
       index: data.indexOf(item),
-      key: item,
+      key: reportsPlaces ? String(data.indexOf(item)) : item,
       isViewable: true,
       // Only FlashList adds it.
       ...(recycle || keepsMovedItems ? { timestamp: Date.now() } : null),

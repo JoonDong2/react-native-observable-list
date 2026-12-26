@@ -415,6 +415,17 @@ test('other items enter in a list that only reports other places', () => {
   expect(log).toEqual(['enter y']);
 });
 
+test('a new page enters, although the previous one is still rendered', () => {
+  const { log, ui } = setup({ reportsPlaces: true });
+  const screen = render(ui(['a', 'b']));
+  showItems('list', 'a');
+  log.length = 0;
+
+  screen.update(ui(['new', 'a', 'b']));
+  wait(500);
+  expect(log).toEqual(['enter new', 'leave a']);
+});
+
 let reportInSections = (..._items: string[]) => {};
 const SectionList = ({ sections, renderItem, ...props }: any) => {
   const tokens: any[] = sections.flatMap((section: any) =>
@@ -550,16 +561,27 @@ describe.each([
 
 // For example with `maintainVisibleContentPosition`. FlatList reports nothing
 // then, because it still shows the same items.
-test('items above the visible ones of a FlatList do not enter', () => {
-  const { log, ui } = setup();
-  const screen = render(ui(['a', 'b']));
-  showItems('list', 'a');
-  log.length = 0;
+test.each([
+  ['', ['a', 'b'], {}],
+  [' with ids that look like indexes', ['0', '1'], {}],
+  [
+    ' that has its own `keyExtractor`',
+    ['a', 'b'],
+    { keyExtractor: (item: string) => `other key of ${item}` },
+  ],
+])(
+  'items above the visible ones of a FlatList%s do not enter',
+  (_, data, props) => {
+    const { log, ui } = setup(props);
+    const screen = render(ui(data));
+    showItems('list', data[0]!);
+    log.length = 0;
 
-  screen.update(ui(['x', 'a', 'b']));
-  wait(1000);
-  expect(log).toEqual([]);
-});
+    screen.update(ui(['x', ...data]));
+    wait(1000);
+    expect(log).toEqual([]);
+  }
+);
 
 // For example with `maintainVisibleContentPosition`, as above.
 test('the first item changes when the items of a FlatList move and change their order', () => {
