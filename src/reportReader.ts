@@ -132,6 +132,9 @@ export const createReportReader = (
     // Two steps, so that events that arrived while JavaScript was busy are
     // handled before the second one starts.
     wait(Math.max(LAYOUT_TIME, minimumViewTime), () => {
+      // A list that has scrolled on reports in time. Otherwise the items at the
+      // places without a cell have only moved there.
+      if (!report.indexes.every(getCellAt)) refreshCells();
       wait(minimumViewTime, () => {
         // Items that came in the meantime have to wait as well.
         list.viewableKeys = readCells().filter(

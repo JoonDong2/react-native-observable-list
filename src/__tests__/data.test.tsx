@@ -380,11 +380,14 @@ describe('when items move to other places', () => {
     const { rendered, ui } = setupMovingItems();
     const screen = render(ui(['a', 'b', 'c']));
     showItems('list', 'a', 'b');
-    // The list has not reported the new place yet.
-    screen.update(ui(['a', 'b', 'c'], { rendered: [2, 2] }));
     rendered.length = 0;
 
+    // The list has not reported the new place yet.
+    screen.update(ui(['a', 'b', 'c'], { rendered: [2, 2] }));
     screen.update(ui(['a', 'b', 'c', 'd'], { rendered: [2, 2] }));
+    wait(249);
+    showItems('list', 'c');
+    wait(1000);
     expect(rendered).toEqual([]);
   });
 
@@ -853,6 +856,23 @@ describe('a component that filters the `data` for FlashList 2', () => {
     update('0', 'x', 'b', 'd', 'c');
     wait(500);
     expect(log).toEqual(['enter d', 'leave c']);
+  });
+
+  // The items below only move then, so no cell has the index of that place.
+  test('lets the next items enter when it hides visible ones', () => {
+    const { log, update } = setupFilter('a', 'b', 'c', 'd');
+    showItems('list', 'a', 'b');
+    log.length = 0;
+
+    update('a', '0', 'c', 'd');
+    wait(250); // Then the items are rendered again.
+    wait(500);
+    expect(log.splice(0)).toEqual(['enter c']);
+
+    update('a', '0', '0', 'd');
+    wait(250);
+    wait(500);
+    expect(log).toEqual(['enter d']);
   });
 
   test.each([
