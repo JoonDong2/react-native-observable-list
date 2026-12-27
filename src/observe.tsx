@@ -138,6 +138,18 @@ export const useIsFirst = (callback: Callback, deps?: any[]) => {
   useRegistration(true, callback, deps);
 };
 
+export const useIsInViewPort = (): boolean => {
+  const item = useContext(ItemContext);
+  // Not a boolean: the `true` of the previous item would still be there when a
+  // recycled cell renders the next one.
+  const [visibleItem, setVisibleItem] = useState<MountedItem>();
+  useInViewPort(() => {
+    setVisibleItem(item);
+    return () => setVisibleItem(undefined);
+  }, [item]);
+  return item !== undefined && item === visibleItem;
+};
+
 /**
  * A ref to the latest value for the current item. A recycled cell gets a new
  * one: in a hidden `Activity` the previous item leaves after the next one has

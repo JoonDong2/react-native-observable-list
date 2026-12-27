@@ -72,6 +72,30 @@ const App = () => {
 };
 ```
 
+## useIsInViewPort
+
+`useIsInViewPort`는 아이템이 뷰포트 안에 있는 동안 `true`, 그 외에는 `false`인 boolean 상태를 반환합니다. 값이 바뀔 때마다 컴포넌트가 다시 렌더링됩니다.
+
+```js
+import { FlatList, View } from 'react-native';
+import { observe, useIsInViewPort } from 'react-native-observable-list';
+
+const ObservableFlatList = observe(FlatList);
+
+const data = Array.from({ length: 100 }, (_, i) => i);
+
+const Item = () => {
+  const isInViewPort = useIsInViewPort();
+  return <View style={{ height: 100, opacity: isInViewPort ? 1 : 0.5 }} />;
+};
+
+const App = () => {
+  return <ObservableFlatList data={data} renderItem={() => <Item />} />;
+};
+```
+
+리스트는 보이는 아이템을 렌더링 이후에 알려 주므로 첫 렌더링에서는 항상 `false`입니다. 재활용된 `FlashList` 셀에 들어온 다음 아이템도 `false`로 시작합니다. 아이템이 들어오거나 나갈 때 무언가를 실행하기만 하면 된다면, 컴포넌트를 다시 렌더링하지 않는 `useInViewPort`를 사용하세요.
+
 ## Observer
 
 `Observer`는 훅을 직접 호출할 수 없는 위치에서 컴포넌트로 감싸 사용하는 `useInViewPort` 래퍼입니다. 단일 child를 그대로 반환하며(`React.Children.only`로 강제), 두 개의 콜백을 받습니다.

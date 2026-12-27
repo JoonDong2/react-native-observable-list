@@ -72,6 +72,30 @@ const App = () => {
 };
 ```
 
+## useIsInViewPort
+
+`useIsInViewPort` returns a boolean state: `true` while the item is in the viewport, otherwise `false`. The component renders again whenever it changes.
+
+```js
+import { FlatList, View } from 'react-native';
+import { observe, useIsInViewPort } from 'react-native-observable-list';
+
+const ObservableFlatList = observe(FlatList);
+
+const data = Array.from({ length: 100 }, (_, i) => i);
+
+const Item = () => {
+  const isInViewPort = useIsInViewPort();
+  return <View style={{ height: 100, opacity: isInViewPort ? 1 : 0.5 }} />;
+};
+
+const App = () => {
+  return <ObservableFlatList data={data} renderItem={() => <Item />} />;
+};
+```
+
+It is always `false` on the first render, because the list reports its visible items later. The next item in a recycled `FlashList` cell starts with `false` as well. If you only want to run something when an item enters or leaves, use `useInViewPort`, which does not render the component again.
+
 ## Observer
 
 `Observer` is a component wrapper around `useInViewPort` for places where you cannot call the hook directly. It renders its single child as-is (enforced with `React.Children.only`) and takes two callbacks.
