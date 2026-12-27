@@ -5,6 +5,7 @@
   "source": "./src/index.tsx",
   "main": "./lib/commonjs/index.js",
   "module": "./lib/module/index.js",
+  "types": "./lib/typescript/commonjs/src/index.d.ts",
   "exports": {
     ".": {
       "import": {
@@ -113,12 +114,20 @@
     ]
   },
   "release-it": {
+    "hooks": {
+      "before:init": "npm whoami",
+      "after:git:release": "npm publish --tag ${isPreRelease ? preReleaseId || 'next' : 'latest'}"
+    },
     "git": {
       "commitMessage": "chore: release ${version}",
-      "tagName": "v${version}"
+      "tagName": "v${version}",
+      "pushArgs": [
+        "--follow-tags",
+        "--atomic"
+      ]
     },
     "npm": {
-      "publish": true
+      "publish": false
     },
     "github": {
       "release": true

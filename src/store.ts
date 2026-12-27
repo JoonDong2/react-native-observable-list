@@ -1,166 +1,202 @@
-import { useRef } from 'react';
+// 리스트마다 보이는 항목과 등록된 콜백을 기록하고, 둘이 맞도록 진입과 이탈 콜백을 실행하는 저장소
 import type { Callback, Clean } from './types';
+import { isFunction } from './utils';
 
-type CallbacksMap = Map<any, Set<any>>;
-type CleansMap = Map<any, Map<Callback, Clean | undefined | void>>;
-
-export interface Store {
-  callbacksMap: { current?: CallbacksMap };
-  cleansMap: { current?: CleansMap };
+interface Visit {
+  clean: Clean | undefined | void;
 }
 
-export const useStore = (): Store => {
-  return useRef({
-    callbacksMap: { current: undefined },
-    cleansMap: { current: undefined },
-  }).current;
-};
+/** One mounted hook. It stays the same object while the hook's deps change. */
+export interface Registration {
+  /** The item that the hook is in. */
+  item: MountedItem;
+  callback: Callback;
+  /** Whether it waits until its item is the first one, as `useIsFirst` does. */
+  isForFirst: boolean;
+  /** Set until React removes the registration, which can happen later. */
+  isUnmounted?: boolean;
+  /** Exists from enter to leave. */
+  visit?: Visit;
+}
 
-export const addCallback = (store: Store, itemKey: any, callback: Callback) => {
-  if (!store.callbacksMap.current) {
-    store.callbacksMap.current = new Map();
-  }
-  let callbacks = store.callbacksMap.current.get(itemKey);
-  if (!callbacks) {
-    callbacks = new Set<Callback>();
-    store.callbacksMap.current.set(itemKey, callbacks);
-  }
-  callbacks.add(callback);
-};
+/** One mounted observable list. */
+export interface MountedList {
+  enabled: boolean;
+  /** In the order of the list. */
+  viewableKeys: any[];
+  /** The first item for `useIsFirst`. It stays the same while disabled. */
+  firstKey: any;
+  /** The hooks and nested lists in the items, by the key of the item. */
+  contents: Map<any, Set<Registration | MountedList>>;
+}
 
-export const removeCallback = (
-  store: Store,
-  itemKey: any,
-  callback: Callback
-) => {
-  if (!store.callbacksMap.current) return;
-  const callbacks = store.callbacksMap.current.get(itemKey);
-  callbacks?.delete(callback);
-  if (callbacks?.size === 0) {
-    store.callbacksMap.current.delete(itemKey);
-    if (store.callbacksMap.current.size === 0) {
-      store.callbacksMap.current = undefined;
-    }
+/**
+ * One item in a mounted cell. Lists such as FlashList recycle a cell: they give
+ * it to another item. That is a new `MountedItem` then, and so is every item of
+ * the lists in the cell.
+ */
+export interface MountedItem {
+  key: any;
+  list: MountedList;
+  /** The item that the list itself is in. */
+  parent: MountedItem | undefined;
+  isRecycled: boolean;
+}
+
+export const createList = (): MountedList => ({
+  enabled: true,
+  viewableKeys: [],
+  firstKey: undefined,
+  contents: new Map(),
+});
+
+const isInViewPort = (item: MountedItem): boolean =>
+  !item.isRecycled &&
+  item.list.enabled &&
+  item.list.viewableKeys.includes(item.key) &&
+  (item.parent === undefined || isInViewPort(item.parent));
+
+const hasLostCell = (item: MountedItem): boolean =>
+  item.isRecycled || (item.parent !== undefined && hasLostCell(item.parent));
+
+const canEnter = ({ item, isForFirst, isUnmounted }: Registration) =>
+  !isUnmounted &&
+  isInViewPort(item) &&
+  (!isForFirst || item.key === item.list.firstKey);
+
+// An item is still the first one while its list is disabled or scrolled away.
+const hasLeft = ({ item, isForFirst }: Registration) =>
+  isForFirst
+    ? hasLostCell(item) || item.key !== item.list.firstKey
+    : !isInViewPort(item);
+
+const endVisit = ({ clean }: Visit) => {
+  if (isFunction(clean)) {
+    clean();
   }
 };
 
 /**
- * Swaps a registered callback with a new one in place, preserving its
- * execution state: a pending callback stays pending, and an already-executed
- * callback keeps its stored clean. Returns false when the old callback is not
- * registered anymore.
+ * Runs the callback unless it already ran since the last leave. The visit
+ * starts before the call, because the callback can render synchronously and
+ * end up here again.
  */
-export const replaceCallback = (
-  store: Store,
-  itemKey: any,
-  oldCallback: Callback,
-  newCallback: Callback
-): boolean => {
-  const callbacks = store.callbacksMap.current?.get(itemKey);
-  if (callbacks?.has(oldCallback)) {
-    callbacks.delete(oldCallback);
-    callbacks.add(newCallback);
-    return true;
-  }
+export const enter = (registration: Registration) => {
+  if (registration.visit) return;
 
-  const cleansWithCallback = store.cleansMap.current?.get(itemKey);
-  if (cleansWithCallback?.has(oldCallback)) {
-    const clean = cleansWithCallback.get(oldCallback);
-    cleansWithCallback.delete(oldCallback);
-    cleansWithCallback.set(newCallback, clean);
-    return true;
-  }
+  const visit: Visit = { clean: undefined };
+  registration.visit = visit;
+  visit.clean = registration.callback();
 
-  return false;
-};
-
-const removeCallbacks = (store: Store, itemKey: any) => {
-  if (!store.callbacksMap.current) return;
-  store.callbacksMap.current.delete(itemKey);
-  if (store.callbacksMap.current.size === 0) {
-    store.callbacksMap.current = undefined;
+  // The item left while the callback was running.
+  if (registration.visit !== visit) {
+    endVisit(visit);
   }
 };
 
-export const addClean = (
-  store: Store,
-  itemKey: any,
-  callback: Callback,
-  clean: Clean | undefined | void
+export const leave = (registration: Registration) => {
+  const { visit } = registration;
+  if (!visit) return;
+
+  registration.visit = undefined;
+  endVisit(visit);
+};
+
+const isNestedList = (
+  content: Registration | MountedList
+): content is MountedList => 'contents' in content;
+
+const forEachThatLeft = (
+  contents: Set<Registration | MountedList> | undefined,
+  run: (registration: Registration) => void
 ) => {
-  if (!store.cleansMap.current) {
-    store.cleansMap.current = new Map();
-  }
-  let cleansWithCallback = store.cleansMap.current.get(itemKey);
-  if (!cleansWithCallback) {
-    cleansWithCallback = new Map();
-    store.cleansMap.current.set(itemKey, cleansWithCallback);
-  }
-  cleansWithCallback.set(callback, clean);
-};
-
-export const removeClean = (store: Store, itemKey: any, callback: Callback) => {
-  if (!store.cleansMap.current) return;
-  const cleansWithCallback = store.cleansMap.current.get(itemKey);
-  cleansWithCallback?.delete(callback);
-  if (cleansWithCallback?.size === 0) {
-    store.cleansMap.current.delete(itemKey);
-    if (store.cleansMap.current.size === 0) {
-      store.cleansMap.current = undefined;
+  contents?.forEach((content) => {
+    if (isNestedList(content)) {
+      content.contents.forEach((nested) => forEachThatLeft(nested, run));
+    } else if (hasLeft(content)) {
+      run(content);
     }
-  }
-};
-
-const removeCleans = (store: Store, itemKey: any) => {
-  if (!store.cleansMap.current) return;
-  store.cleansMap.current.delete(itemKey);
-  if (store.cleansMap.current.size === 0) {
-    store.cleansMap.current = undefined;
-  }
-};
-
-export const consumeCallbacks = (
-  itemKey: any,
-  store: {
-    callbacksMap: { current?: CallbacksMap };
-    cleansMap: { current?: CleansMap };
-  }
-) => {
-  if (!store.callbacksMap.current) return;
-
-  const callbacks = store.callbacksMap.current?.get(itemKey);
-
-  if (!callbacks) return;
-
-  callbacks.forEach((callback) => {
-    const clean = callback();
-    addClean(store, itemKey, callback, clean);
   });
-
-  removeCallbacks(store, itemKey);
 };
 
-export const consumeCleans = (
-  itemKey: any,
-  store: {
-    callbacksMap: { current?: CallbacksMap };
-    cleansMap: { current?: CleansMap };
+const enterItems = (list: MountedList, isForFirst: boolean) => {
+  list.viewableKeys.forEach((key) => {
+    list.contents.get(key)?.forEach((content) => {
+      if (isNestedList(content)) {
+        enterItems(content, isForFirst);
+      } else if (content.isForFirst === isForFirst && canEnter(content)) {
+        enter(content);
+      }
+    });
+  });
+};
+
+const leaveItems = (list: MountedList, isForFirst: boolean) => {
+  list.contents.forEach((contents) =>
+    forEachThatLeft(contents, (registration) => {
+      if (registration.isForFirst === isForFirst) leave(registration);
+    })
+  );
+};
+
+/**
+ * Runs the callbacks that the current state of the list asks for. Every
+ * callback can change that state, so it is read again before each one.
+ */
+export const sync = (list: MountedList) => {
+  if (list.enabled) {
+    list.firstKey = list.viewableKeys[0];
   }
+  // Apps may count the visible items, so new ones enter before others leave.
+  enterItems(list, false);
+  leaveItems(list, false);
+  // Only one item is the first one, so it leaves before the next one enters.
+  leaveItems(list, true);
+  enterItems(list, true);
+};
+
+// For callbacks that run while React updates the components. If one of them
+// threw an error, React would unmount everything around the list.
+const leaveSafely = (registration: Registration) => {
+  try {
+    leave(registration);
+  } catch (error) {
+    console.error(error);
+  }
+};
+
+/** Lets the item leave, because its cell is about to show another one. */
+export const recycle = (item: MountedItem) => {
+  item.isRecycled = true;
+  forEachThatLeft(item.list.contents.get(item.key), leaveSafely);
+};
+
+/** Returns a function that removes the content again, without callbacks. */
+export const addContent = (
+  { key, list }: MountedItem,
+  content: Registration | MountedList
 ) => {
-  if (!store.cleansMap.current) return;
+  const contents = list.contents.get(key) ?? new Set();
+  list.contents.set(key, contents.add(content));
 
-  const cleansWithCallback = store.cleansMap.current.get(itemKey);
-
-  if (!cleansWithCallback) return;
-
-  cleansWithCallback.forEach((clean, callback) => {
-    if (typeof clean === 'function') {
-      clean();
+  return () => {
+    contents.delete(content);
+    if (contents.size === 0) {
+      list.contents.delete(key);
     }
+  };
+};
 
-    // give back again
-    addCallback(store, itemKey, callback);
-  });
+/** Returns a function that removes the registration again. */
+export const register = (item: MountedItem, registration: Registration) => {
+  // Effects are off in a hidden `Activity`. In the meantime the item may have
+  // left, or its cell may have been recycled.
+  if (registration.item !== item || hasLeft(registration)) {
+    leaveSafely(registration);
+  }
+  registration.item = item;
 
-  removeCleans(store, itemKey);
+  const remove = addContent(item, registration);
+  if (canEnter(registration)) enter(registration);
+  return remove;
 };

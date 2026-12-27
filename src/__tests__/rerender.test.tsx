@@ -46,3 +46,45 @@ test('wrapper re-render does not re-render memoized items', () => {
   screen.update(ui(1));
   expect(log).toEqual(['a', 'b']);
 });
+
+test('wrapper re-render does not re-render a nested list in a memoized item', () => {
+  const log: string[] = [];
+  const renderItem = ({ item }: any) => {
+    log.push(item);
+    return null;
+  };
+  const Row = React.memo(() => (
+    <ObservableList data={DATA} renderItem={renderItem} />
+  ));
+  const renderRow = () => <Row />;
+  const ui = (extra: number) => (
+    <ObservableList data={['row']} extra={extra} renderItem={renderRow} />
+  );
+
+  const screen = render(ui(0));
+  expect(log).toEqual(['a', 'b']);
+
+  screen.update(ui(1));
+  expect(log).toEqual(['a', 'b']);
+});
+
+// Lists such as FlatList skip a render if all of their props are the same.
+test('wrapper re-render gives the list the same props', () => {
+  const received: any[] = [];
+  const PropsList = observe(((props: any) => {
+    received.push(props);
+    return null;
+  }) as any) as any;
+  const renderItem = () => null;
+  const ui = () => (
+    <PropsList data={DATA} keyExtractor={String} renderItem={renderItem} />
+  );
+
+  const screen = render(ui());
+  screen.update(ui());
+  const [first, second] = received;
+  expect(received).toHaveLength(2);
+  expect(
+    Object.keys(first).filter((key) => first[key] !== second[key])
+  ).toEqual([]);
+});

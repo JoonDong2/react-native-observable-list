@@ -22,8 +22,9 @@ const Example3 = () => {
         if (outerIndex % 10) return <TrackableItem label={`${outerIndex}`} />;
         return (
           <ObservableFlatList
-            key={`inner-list-${outerIndex}`} // do not recycle !!
             data={innerData}
+            // The same for every row, so FlashList has to know about the index.
+            extraData={outerIndex}
             estimatedItemSize={110}
             horizontal
             renderItem={({ index: innerIndex }) => {
