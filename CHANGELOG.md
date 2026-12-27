@@ -1,5 +1,40 @@
 # Changelog
 
+# [4.1.0](https://github.com/JoonDong2/react-native-observable-list/compare/v4.0.1...v4.1.0) (2026-12-27)
+
+
+### Bug Fixes
+
+* accept observeEnabled in the type of observed lists ([df3d97b](https://github.com/JoonDong2/react-native-observable-list/commit/df3d97b53cdfd0f4390662026ee2d861ffd4b371))
+* call the leave callback of the item that left in a recycled Observer ([12216bd](https://github.com/JoonDong2/react-native-observable-list/commit/12216bdafc0d153abedcd5954f4629d357dbb499))
+* do not let a component enter that React has removed ([7c09a15](https://github.com/JoonDong2/react-native-observable-list/commit/7c09a159f5c34a5ade8475adb40b0c2be1edb0f3))
+* do not mix up the visible items of two rows ([0d86603](https://github.com/JoonDong2/react-native-observable-list/commit/0d866037308f79b659698f8ea2cfcb14ed727eb4))
+* follow items that a list replaces without a report ([9fe5a72](https://github.com/JoonDong2/react-native-observable-list/commit/9fe5a725f900a92aa3a361519d8d06882e902fab))
+* follow items that change before the reported ones were rendered ([295abe9](https://github.com/JoonDong2/react-native-observable-list/commit/295abe9a7c93ad33917578ef336a64af184972ad))
+* follow the pages of a carousel by their place ([b1e8ef8](https://github.com/JoonDong2/react-native-observable-list/commit/b1e8ef86c2c3f3ec1097eec0a933fb1177b43932))
+* forget the previous item of a recycled cell at once ([3a6a709](https://github.com/JoonDong2/react-native-observable-list/commit/3a6a70914d367b997bb970f982e532453c0ecf86))
+* ignore the hidden item that FlashList renders to measure its size ([d44d5bf](https://github.com/JoonDong2/react-native-observable-list/commit/d44d5bfc4df3d111a548829c2cf14a380a4ba4e1))
+* ignore the props of a render that React throws away ([84da237](https://github.com/JoonDong2/react-native-observable-list/commit/84da237c42db06d1186ee43bf9ffb85c8f4a6ef3))
+* keep enter and leave callbacks paired across toggles, recycling and unmounts ([994b4c8](https://github.com/JoonDong2/react-native-observable-list/commit/994b4c86cccf81b2bd623298de5ad7dd4b406127))
+* keep the app mounted when a leave callback throws in a recycled cell ([fea939e](https://github.com/JoonDong2/react-native-observable-list/commit/fea939eab18413f861f8bcaee817df82be133909))
+* keep the properties of a list that is a function component ([a8a6b88](https://github.com/JoonDong2/react-native-observable-list/commit/a8a6b88d167eb4000604c988da72f63c5579137e))
+* let items leave that changed while their screen was hidden ([bced141](https://github.com/JoonDong2/react-native-observable-list/commit/bced141717aabcc9ea7a08182a59bdb7229f86cc))
+* let items wait again when a list is emptied twice ([79a320a](https://github.com/JoonDong2/react-native-observable-list/commit/79a320a04d0cc299063ca1b2b3be85a1bf909e05))
+* let new items wait until they were visible for the minimumViewTime ([8cb62af](https://github.com/JoonDong2/react-native-observable-list/commit/8cb62af7ddb72a0437e1d7085e410ca81a69294e))
+* let the next item enter when a component hides a visible one ([88c7c68](https://github.com/JoonDong2/react-native-observable-list/commit/88c7c68272565483e961835d39672caf47291d74))
+* let TypeScript find the declarations without package exports ([5af1dee](https://github.com/JoonDong2/react-native-observable-list/commit/5af1deeb7c80a8ba92b660e6c232dd32af61e964))
+* look up the visible items in the cells instead of the data ([6bfaa1e](https://github.com/JoonDong2/react-native-observable-list/commit/6bfaa1eb64aaa70cc584d2a0355cbfcb98a02df3))
+* notice when the visible items of a FlatList change their order ([d3d387f](https://github.com/JoonDong2/react-native-observable-list/commit/d3d387f4455d1812ae45a2ca759ae8057b866b55))
+* report the first item when its list is enabled or its row appears ([6658e79](https://github.com/JoonDong2/react-native-observable-list/commit/6658e798d009533c44fd1d5a77a71d9a716f6fa8))
+* run the leave callback before a recycled cell changes ([11dc1f2](https://github.com/JoonDong2/react-native-observable-list/commit/11dc1f2ea97af8c07bffa44c3b072a2acec41f3f))
+* track lists in the header, footer and empty slot of an observable list ([d1868f8](https://github.com/JoonDong2/react-native-observable-list/commit/d1868f813166c84df5be0214ec93173e374214c4))
+* use the current order when a FlatList reports late ([fffb290](https://github.com/JoonDong2/react-native-observable-list/commit/fffb290e24e39918e127d4c10af73b0d0848c25e))
+
+
+### Features
+
+* add useIsInViewPort ([5009615](https://github.com/JoonDong2/react-native-observable-list/commit/50096150a0455e9cf7004aead276b9f4e71e0450))
+
 ## [4.0.1](https://github.com/JoonDong2/react-native-observable-list/compare/v4.0.0...v4.0.1) (2026-07-06)
 
 
